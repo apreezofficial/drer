@@ -1,0 +1,2 @@
+Homepage theme, animations, and artwork adapted from OpenAI Snap-O (https://github.com/openai/snap-o/tree/main/docs).
+Apache License 2.0. CSS was scoped to the DRER homepage, and scripts adapted for the Next.js lifecycle. WebP artwork is unmodified.

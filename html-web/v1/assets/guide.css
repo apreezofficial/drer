@@ -1,0 +1,376 @@
+/* Adapted from OpenAI Snap-O. Apache-2.0. Scoped to DRER guide pages. */
+.drer-snap-guide {
+        color-scheme: light;
+        --bg: #ffffff;
+        --surface: #ffffff;
+        --ink: #0b0c0b;
+        --muted: #565a55;
+        --line: #d8dbd4;
+        --navy: #071321;
+        --lime: #c57435;
+        --green: #8c481f;
+        --maxw: 1200px;
+      }
+
+.drer-snap-guide * {
+        box-sizing: border-box;
+      }
+
+.drer-snap-guide {
+        scroll-behavior: smooth;
+      }
+
+.drer-snap-guide {
+        margin: 0;
+        color: var(--ink);
+        background: var(--bg);
+        font: 16px/1.6 "OpenAI Sans", Arial, sans-serif;
+        font-feature-settings: "liga" on, "calt" on;
+        -webkit-font-smoothing: antialiased;
+      }
+
+.drer-snap-guide ::selection {
+        background: #e7a97055;
+      }
+
+.drer-snap-guide a {
+        color: inherit;
+        text-underline-offset: 4px;
+        text-decoration-thickness: 1px;
+      }
+
+.drer-snap-guide a:hover {
+        color: var(--green);
+      }
+
+.drer-snap-guide .wrap {
+        width: min(100%, var(--maxw));
+        margin-inline: auto;
+        padding-inline: clamp(20px, 4vw, 48px);
+      }
+
+.drer-snap-guide .guide-hero {
+        padding-block: clamp(42px, 6vw, 72px) clamp(54px, 7vw, 82px);
+      }
+
+.drer-snap-guide .hero-copy {
+        max-width: 760px;
+      }
+
+.drer-snap-guide h1 {
+        margin: 0;
+        font-size: 2.25rem;
+        line-height: 1.17;
+        letter-spacing: -0.025em;
+        font-weight: 600;
+        text-wrap: balance;
+      }
+
+.drer-snap-guide .lead {
+        max-width: 58ch;
+        margin: 22px 0 0;
+        color: var(--muted);
+        font-size: clamp(1.04rem, 1.5vw, 1.16rem);
+        line-height: 1.55;
+        text-wrap: pretty;
+      }
+
+.drer-snap-guide .guide-layout {
+        padding-bottom: 48px;
+      }
+
+.drer-snap-guide article {
+        max-width: 860px;
+      }
+
+.drer-snap-guide .guide-layout > *,
+      .drer-snap-guide article {
+        min-width: 0;
+      }
+
+.drer-snap-guide .guide-section {
+        scroll-margin-top: 96px;
+        padding-block: 28px 64px;
+        border-top: 1px solid var(--line);
+      }
+
+.drer-snap-guide .guide-section + .guide-section {
+        padding-top: 34px;
+      }
+
+.drer-snap-guide .section-heading {
+        position: relative;
+        margin-bottom: 10px;
+        padding-left: 44px;
+      }
+
+.drer-snap-guide .section-heading h2 {
+        min-height: 27px;
+        display: flex;
+        align-items: center;
+      }
+
+.drer-snap-guide .section-heading .step {
+        position: absolute;
+        top: 0;
+        left: 0;
+      }
+
+.drer-snap-guide .quick-jump {
+        display: none;
+      }
+
+@media (min-width: 1280px) {
+        .drer-snap-guide .quick-jump {
+          position: fixed;
+          z-index: 10;
+          top: 220px;
+          right: clamp(32px, 4vw, 56px);
+          display: block;
+          width: 200px;
+          max-height: calc(100vh - 248px);
+          overflow-y: auto;
+        }
+
+        .drer-snap-guide .quick-jump-list {
+          position: relative;
+          margin: 0;
+          padding: 0 0 0 14px;
+          list-style: none;
+          border-left: 2px solid #eceee9;
+        }
+
+        .drer-snap-guide .quick-jump-list li + li {
+          margin-top: 12px;
+        }
+
+        .drer-snap-guide .quick-jump-link {
+          position: relative;
+          display: block;
+          color: #777c76;
+          font-size: 0.875rem;
+          line-height: 1.4;
+          text-decoration: none;
+          transition: color 140ms ease;
+        }
+
+        .drer-snap-guide .quick-jump-link::before {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: -16px;
+          width: 2px;
+          content: "";
+          background: transparent;
+        }
+
+        .drer-snap-guide .quick-jump-link:hover {
+          color: var(--ink);
+        }
+
+        .drer-snap-guide .quick-jump-link[aria-current="location"] {
+          color: var(--ink);
+          font-weight: 500;
+        }
+
+        .drer-snap-guide .quick-jump-link[aria-current="location"]::before {
+          background: var(--ink);
+        }
+      }
+
+.drer-snap-guide .section-body {
+        min-width: 0;
+        padding-left: 44px;
+      }
+
+.drer-snap-guide .section-body img {
+        max-width: 100%;
+        height: auto;
+      }
+
+.drer-snap-guide h3 {
+        margin: 36px 0 10px;
+        font-size: 1.15rem;
+        line-height: 1.35;
+        letter-spacing: -0.015em;
+      }
+
+.drer-snap-guide p {
+        margin: 0;
+      }
+
+.drer-snap-guide p + p,
+.drer-snap-guide .dependency-format-panel + p {
+        margin-top: 14px;
+      }
+
+.drer-snap-guide summary {
+        cursor: default;
+      }
+
+.drer-snap-guide p + details {
+        margin-top: 22px;
+      }
+
+.drer-snap-guide .prose {
+        color: var(--muted);
+        text-wrap: pretty;
+      }
+
+.drer-snap-guide .notice {
+        margin: 26px 0;
+        padding: 2px 0 2px 18px;
+        border-left: 3px solid var(--lime);
+        color: var(--muted);
+      }
+
+.drer-snap-guide .notice strong {
+        color: var(--ink);
+      }
+
+.drer-snap-guide .code-block {
+        max-width: 100%;
+        margin: 22px 0;
+        overflow: hidden;
+        color: #eef3ed;
+        background: var(--navy);
+        border-radius: 6px;
+      }
+
+.drer-snap-guide .code-head {
+        min-height: 42px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        padding-inline: 16px 10px;
+        color: #aeb9c2;
+        border-bottom: 1px solid #263342;
+        font: 500 0.72rem/1 "SF Mono", Consolas, "Liberation Mono",
+          ui-monospace, monospace;
+      }
+
+.drer-snap-guide .syntax-code .token.keyword,
+      .drer-snap-guide .syntax-code .token.boolean,
+      .drer-snap-guide .syntax-code .token.builtin {
+        color: #d2a8ff;
+      }
+
+.drer-snap-guide .syntax-code .token.class-name,
+      .drer-snap-guide .syntax-code .token.constant,
+      .drer-snap-guide .syntax-code .token.tag {
+        color: #f2cc60;
+      }
+
+.drer-snap-guide .syntax-code .token.number {
+        color: #ffb86b;
+      }
+
+.drer-snap-guide .syntax-code .token.operator,
+      .drer-snap-guide .syntax-code .token.annotation,
+      .drer-snap-guide .syntax-code .token.symbol {
+        color: #ff9b8f;
+      }
+
+.drer-snap-guide .syntax-code .token.punctuation {
+        color: #aeb9c2;
+      }
+
+.drer-snap-guide .copy-button {
+        min-height: 30px;
+        padding: 0 8px;
+        color: #d8dfd6;
+        background: transparent;
+        border: 1px solid #42505d;
+        border-radius: 3px;
+        font: inherit;
+      }
+
+.drer-snap-guide .copy-button:hover {
+        color: var(--navy);
+        background: var(--lime);
+        border-color: var(--lime);
+      }
+
+.drer-snap-guide pre {
+        margin: 0;
+        padding: 20px;
+        overflow-x: auto;
+        font: 0.84rem/1.7 "SF Mono", Consolas, "Liberation Mono", ui-monospace,
+          monospace;
+        tab-size: 2;
+      }
+
+.drer-snap-guide code {
+        font-family: "SF Mono", Consolas, "Liberation Mono", ui-monospace,
+          monospace;
+      }
+
+.drer-snap-guide .table-scroll {
+        max-width: 100%;
+        margin-top: 20px;
+        overflow-x: auto;
+      }
+
+.drer-snap-guide .config-table th,
+      .drer-snap-guide .config-table td {
+        padding: 11px 12px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+
+.drer-snap-guide .config-table th {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+.drer-snap-guide .config-table th:first-child,
+      .drer-snap-guide .config-table td:first-child {
+        padding-left: 0;
+      }
+
+.drer-snap-guide .config-table th:last-child,
+      .drer-snap-guide .config-table td:last-child {
+        padding-right: 0;
+      }
+
+.drer-snap-guide footer {
+        padding-bottom: 30px;
+      }
+
+.drer-snap-guide .footer-row {
+        min-height: 70px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        color: var(--muted);
+        border-top: 1px solid var(--line);
+        font-size: 0.8rem;
+      }
+
+@media (max-width: 520px) {
+        .drer-snap-guide .guide-hero {
+          padding-block: 34px 50px;
+        }
+
+        .drer-snap-guide h1 {
+          font-size: 1.875rem;
+          line-height: 1.2;
+        }
+
+        .drer-snap-guide .guide-section {
+          padding-bottom: 52px;
+        }
+
+        .drer-snap-guide .guide-section + .guide-section {
+          padding-top: 46px;
+        }
+      }
+
+body:has(.drer-snap-guide) > .drer-header,
+body:has(.drer-snap-guide) > .xfooter { display: none; }
+.drer-snap-guide { min-height: 100vh; }
+.drer-snap-guide h1 { min-height: 0; }
+.drer-snap-guide .section-body a { color: var(--green); text-decoration: underline; }
+.drer-snap-guide .guide-footer { border-top: 1px solid var(--line); padding-block: 24px; color: var(--muted); }

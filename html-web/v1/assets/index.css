@@ -1,0 +1,92 @@
+/* Adapted from OpenAI Snap-O for DRER. Apache-2.0. */
+.drer-snap-home * { box-sizing: border-box; }
+.drer-snap-home ::selection { background: #e7a97040; color: #fff; }
+.drer-snap-home {
+  margin: 0;
+  font: 16px/1.6 "OpenAI Sans", Arial, sans-serif;
+  font-feature-settings: "liga" on, "calt" on;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+.drer-snap-home a { color: inherit; }
+.drer-snap-home a:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+.drer-snap-home .wrap { max-width: var(--maxw); margin-inline: auto; padding-inline: var(--page-gutter); }
+
+.drer-snap-home .space-rocket {
+  position: absolute;
+  top: -40px;
+  right: 0;
+  width: clamp(55px, 7vw, 100px);
+  height: auto;
+  opacity: .35;
+  pointer-events: none;
+}
+
+.drer-snap-home .hero { padding-block: 88px 70px; overflow: clip; }
+.drer-snap-home .hero-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 30px; align-items: center; }
+.drer-snap-home .hero-copy { position: relative; z-index: 1; }
+.drer-snap-home h1 { margin: 0; font-size: clamp(3rem, 5.5vw, 4.5rem); line-height: 1; letter-spacing: -.065em; font-weight: 600; }
+.drer-snap-home .subtitle { margin: 20px 0 0; color: var(--accent); font-size: clamp(1.1rem, 2vw, 1.4rem); font-weight: 500; }
+.drer-snap-home .lead { margin: 20px 0 0; color: var(--muted); max-width: 43ch; font-size: 18px; line-height: 1.7; text-wrap: pretty; }
+.drer-snap-home .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 26px; margin-top: 30px; }
+.drer-snap-home .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border: 1px solid transparent; border-radius: 5px; text-decoration: none; font-weight: 600; font-size: 15px; transition: background-color 160ms ease; }
+.drer-snap-home .btn.primary { color: #21160e; background: var(--accent); }
+.drer-snap-home .btn.primary:hover { background: var(--accent-hover); }
+.drer-snap-home .secondary-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 500; text-underline-offset: 5px; text-decoration-color: #637582; }
+.drer-snap-home .secondary-link:hover { color: var(--accent); }
+.drer-snap-home .note { margin: 18px 0 0; color: #859aaa; font-size: 13px; }
+.drer-snap-home .note code { font-family: "SF Mono", Consolas, monospace; font-size: .95em; }
+.drer-snap-home .robot-flight { width: 56%; max-width: 275px; margin-inline: auto; }
+.drer-snap-home .robot-orbit { min-width: 0; position: relative; }
+
+.drer-snap-home .section-features { padding-bottom: 36px; }
+.drer-snap-home .section-features .wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 64px; }
+.drer-snap-home .product-section { padding: 29px 0 32px; border-top: 1px solid var(--line); }
+.drer-snap-home .product-title { margin: 0 0 14px; font-size: 20px; letter-spacing: -.025em; font-weight: 500; line-height: 1.35; }
+.drer-snap-home .product-copy { margin: 0; color: var(--muted); max-width: 56ch; font-size: 16px; line-height: 1.7; text-wrap: pretty; }
+.drer-snap-home .section-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 7px; color: var(--accent); font-size: 14px; font-weight: 500; text-underline-offset: 5px; text-decoration-color: #a5744d; }
+.drer-snap-home .section-link:hover { color: var(--accent-hover); }
+
+@media (max-width: 900px) {
+  .drer-snap-home .hero { padding-block: 44px 55px; }
+  .drer-snap-home .hero-grid { gap: 0; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); }
+  .drer-snap-home .robot-flight { width: 64%; }
+  .drer-snap-home .space-rocket { right: 0; top: -40px; width: 65px; }
+  .drer-snap-home .section-features .wrap { column-gap: 40px; }
+}
+@media (max-width: 640px) {
+  .drer-snap-home .hero { padding-block: 35px 22px; }
+  .drer-snap-home .hero-grid { grid-template-columns: 1fr; gap: 12px; }
+  .drer-snap-home h1 { font-size: clamp(2.75rem, 11vw, 3.5rem); }
+  .drer-snap-home .lead { font-size: 17px; max-width: 42ch; }
+  .drer-snap-home .subtitle { margin-top: 16px; }
+  .drer-snap-home .cta { gap: 10px 22px; margin-top: 24px; }
+  .drer-snap-home .note { max-width: 35ch; }
+  .drer-snap-home .robot-orbit { width: min(41%, 170px); justify-self: center; margin-block: 14px; }
+  .drer-snap-home .robot-flight { width: 100%; margin: 0; }
+  .drer-snap-home .space-rocket { top: 0; right: -55px; width: 65px; }
+  .drer-snap-home .section-features .wrap { grid-template-columns: 1fr; }
+  .drer-snap-home .product-section { padding-block: 26px; }
+  .drer-snap-home .footer-row { min-height: 76px; }
+}
+@media (max-width: 360px) {
+  .drer-snap-home .cta { flex-direction: column; align-items: stretch; }
+  .drer-snap-home .secondary-link { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drer-snap-home .btn { transition: none; }
+}
+
+/* Keep the source theme scoped to DRER's home route. */
+body:has(.drer-snap-home) > .drer-header,
+body:has(.drer-snap-home) > .xfooter { display: none; }
+.drer-snap-home { min-height: 100vh; }
+.drer-snap-home h1 { min-height: 0; }
+.drer-snap-home .secondary-link,
+.drer-snap-home .section-link { text-decoration-line: underline; }
+.drer-snap-home .hero {
+  display: block;
+  padding-inline: 0;
+}
+.drer-snap-home .product-section { margin-bottom: 0; }

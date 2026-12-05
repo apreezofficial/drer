@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GET STARTED | DRER</title>
+  <link rel="stylesheet" href="assets/theme.css">
+  <link rel="stylesheet" href="assets/guide.css">
+  <script type="module" src="assets/main.js"></script>
+</head>
+<body>
+<div class="drer-snap-guide">
+<main id="main">
+<section class="guide-hero">
+<div class="wrap">
+<div class="hero-copy"><a class="back-link" href="index.html">DRER</a>
+<h1>Set up DRER on macOS</h1>
+<p class="lead">Build the open-source desktop assistant and set it up on your Mac.</p>
+</div>
+</div>
+</section>
+<div class="wrap guide-layout">
+<article>
+<section class="guide-section" id="section-1">
+<div class="section-heading"><span class="step" aria-hidden="true">1</span>
+<h2>Get the source</h2>
+</div>
+<div class="section-body">
+<p>Install Node.js and npm, plus Xcode Command Line Tools on macOS. Then clone DRER and install its desktop dependencies.</p>
+<div class="code-block">
+<div class="code-head"><span>Terminal</span><button type="button" class="copy-button">Copy</button>
+</div>
+<pre class="syntax-code"><code>git clone https://github.com/apreezofficial/drer.git
+cd drer/aura-os/electron
+npm ci</code>
+</pre>
+</div>
+</div>
+</section>
+<section class="guide-section" id="section-2">
+<div class="section-heading"><span class="step" aria-hidden="true">2</span>
+<h2>Launch the assistant</h2>
+</div>
+<div class="section-body">
+<p>Start DRER and follow the setup screens. Enable the macOS permissions for the features you plan to use.</p>
+<div class="code-block">
+<div class="code-head"><span>Terminal</span><button type="button" class="copy-button">Copy</button>
+</div>
+<pre class="syntax-code"><code>npm start</code>
+</pre>
+</div>
+</div>
+</section>
+<section class="guide-section" id="section-3">
+<div class="section-heading"><span class="step" aria-hidden="true">3</span>
+<h2>Build the Mac app</h2>
+</div>
+<div class="section-body">
+<p>On Apple silicon, build the local app bundle. Check GitHub Releases for packaged downloads when they become available.</p>
+<div class="code-block">
+<div class="code-head"><span>Terminal</span><button type="button" class="copy-button">Copy</button>
+</div>
+<pre class="syntax-code"><code>npm run pack:mac</code>
+</pre>
+</div>
+<p><a href="https://github.com/apreezofficial/drer/releases">View GitHub Releases</a>
+</p>
+</div>
+</section>
+<section class="guide-section" id="section-4">
+<div class="section-heading"><span class="step" aria-hidden="true">4</span>
+<h2>Try your first request</h2>
+</div>
+<div class="section-body">
+<p>Ask DRER to open an app or find a file. Voice uses macOS Speech Recognition. Screen analysis requires Screen Recording access and a Groq key configured in DRER.</p>
+</div>
+</section>
+</article>
+<aside class="quick-jump" aria-label="On this page">
+<nav>
+<ol class="quick-jump-list"><li><a class="quick-jump-link" href="#section-1">Get the source</a></li><li><a class="quick-jump-link" href="#section-2">Launch the assistant</a></li><li><a class="quick-jump-link" href="#section-3">Build the Mac app</a></li><li><a class="quick-jump-link" href="#section-4">Try your first request</a></li>
+</ol>
+</nav>
+</aside>
+</div>
+</main>
+<footer class="wrap guide-footer"><a href="index.html">AuraOS Go</a>
+</footer>
+</div>
+</body>
+</html>
