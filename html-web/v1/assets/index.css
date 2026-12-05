@@ -99,3 +99,11 @@ body:has(.drer-snap-home) > .xfooter { display: none; }
   transform: rotate(-5deg);
 }
 .drer-snap-home .by-ap:hover { color: var(--accent-hover); }
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  body:has(.drer-snap-home) {
+    zoom: .7;
+    background: #040c16;
+  }
+  .drer-snap-home { min-height: 142.86vh; }
+}

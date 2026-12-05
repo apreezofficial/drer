@@ -374,3 +374,11 @@ body:has(.drer-snap-guide) > .xfooter { display: none; }
 .drer-snap-guide h1 { min-height: 0; }
 .drer-snap-guide .section-body a { color: var(--green); text-decoration: underline; }
 .drer-snap-guide .guide-footer { border-top: 1px solid var(--line); padding-block: 24px; color: var(--muted); }
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  body:has(.drer-snap-guide) {
+    zoom: .7;
+    background: #fff;
+  }
+  .drer-snap-guide { min-height: 142.86vh; }
+}
