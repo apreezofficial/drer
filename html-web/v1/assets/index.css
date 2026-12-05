@@ -90,3 +90,12 @@ body:has(.drer-snap-home) > .xfooter { display: none; }
   padding-inline: 0;
 }
 .drer-snap-home .product-section { margin-bottom: 0; }
+
+.drer-snap-home .by-ap {
+  color: var(--accent);
+  font-family: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+  font-size: 20px;
+  line-height: 1.2;
+  transform: rotate(-5deg);
+}
+.drer-snap-home .by-ap:hover { color: var(--accent-hover); }
