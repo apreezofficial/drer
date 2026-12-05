@@ -254,6 +254,7 @@ async function queryAI({
   forcedTool,
   noTools = false,
   context = "",
+  history = [],
   local = require("./local-ai"),
 }) {
   const mode = provider();
@@ -266,14 +267,14 @@ async function queryAI({
   // the network; "groq" never uses the on-device model.
   if (mode === "groq" || image || (mode === "auto" && key)) {
     try {
-      return await queryGroq({ key, model, question, image, signal, context, noTools, onText, forcedTool });
+      return await queryGroq({ key, model, question, image, signal, context, noTools, onText, forcedTool, history });
     } catch (e) {
       if (signal?.aborted || mode === "groq" || image) throw e;
       // auto: Groq failed, so answer on-device instead of failing the request.
     }
   }
   try {
-    return await queryOnDevice({ question, signal, onProgress, noTools, context, local, forcedTool });
+    return await queryOnDevice({ question, signal, onProgress, noTools, context, local, forcedTool, history });
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new Error(
@@ -284,9 +285,11 @@ async function queryAI({
   }
 }
 
-async function queryOnDevice({ question, signal, onProgress, noTools, context, local, forcedTool }) {
+async function queryOnDevice({ question, signal, onProgress, noTools, context, local, forcedTool, history }) {
   const r = await local.queryLocal({
-    question,
+    question: history.length
+      ? JSON.stringify({ recentConversation: history, currentRequest: question })
+      : question,
     system: SYSTEM_PROMPT() + (context ? " " + context : ""),
     tools: !noTools && (forcedTool || wantsTools(question) || context.includes("Active web project:")) ? TOOLS : [],
     forcedTool: !noTools ? forcedTool || (forcesTimer(question) ? "set_timer" : undefined) : undefined,
@@ -305,7 +308,7 @@ async function queryOnDevice({ question, signal, onProgress, noTools, context, l
   return { text: r.text, model: r.model, tokens: 0, local: true };
 }
 
-async function queryGroq({ key, model, question, image, signal, context, noTools, onText, forcedTool }) {
+async function queryGroq({ key, model, question, image, signal, context, noTools, onText, forcedTool, history }) {
   if (!key)
     throw new Error(
       "Add your Groq API key in Settings for screen analysis. Chat, timers, alarms, notes, and the habit-tracker starter work on-device without a key.",
@@ -328,6 +331,7 @@ async function queryGroq({ key, model, question, image, signal, context, noTools
     max_completion_tokens: 1500,
     messages: [
       { role: "system", content: system },
+      ...history.map(({ role, text }) => ({ role, content: text })),
       { role: "user", content },
     ],
   };
