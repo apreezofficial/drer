@@ -21,7 +21,6 @@ import {
   FolderOpen,
   AppWindow,
   Globe,
-  Pause,
   Play,
   ShieldCheck,
   Sparkles,
@@ -84,7 +83,7 @@ function CopyCommand({ compact = false }: { compact?: boolean }) {
   );
 }
 function AnimatedTitle() {
-  const text = "Not everything needs your hands. Let your fingers rest.";
+  const text = "Give DRER a goal. Get your time back.";
   let offset = 0;
   return (
     <h1 aria-label={text}>
@@ -110,6 +109,33 @@ function AnimatedTitle() {
       </span>
       <span className="title-caret" aria-hidden="true" />
     </h1>
+  );
+}
+
+function AgentWorkspace() {
+  const [goal, setGoal] = useState("Get me ready for tomorrow");
+  const [started, setStarted] = useState(false);
+  return (
+    <div className="agent-workspace" aria-label="DRER agent workspace concept">
+      <div className="agent-window-bar"><span /><span /><span /><b>DRER <i>AGENT WORKSPACE</i></b><span className="agent-window-status"><em /> READY</span></div>
+      <div className="agent-workspace-body">
+        <aside className="agent-rail"><DrerMark /><span className="agent-rail-active"><Sparkles size={17} /></span><span><Layers3 size={16} /></span><span><CalendarDays size={16} /></span><span><FolderOpen size={16} /></span><div /></aside>
+        <div className="agent-main-panel">
+          <div className="agent-greeting"><span className="agent-kicker"><span /> YOUR DESKTOP ASSISTANT</span><h2>What would you like<br />off your plate?</h2><p>Start with an outcome. DRER can help plan the steps with you.</p></div>
+          <div className="agent-prompt-box"><label htmlFor="agent-goal">YOUR GOAL</label><textarea id="agent-goal" rows={2} value={goal} onChange={(e) => {setGoal(e.target.value); setStarted(false);}} /><button aria-label="Plan this goal" onClick={() => setStarted(true)}><ArrowRight size={17} /></button></div>
+          <div className="agent-suggestions"><span>TRY</span>{["Plan my week", "Remember a deadline", "Research a topic"].map((x) => <button key={x} onClick={() => {setGoal(x); setStarted(false);}}>{x}<ArrowUpRight size={12} /></button>)}</div>
+        </div>
+        <div className="agent-plan-panel">
+          <div className="agent-plan-heading"><span>WORKSPACE</span><span>CONCEPT</span></div>
+          <div className="agent-plan-title"><div className="agent-plan-icon"><Sparkles size={16} /></div><div><b>{started ? "A plan is taking shape" : "A clear plan, together"}</b><small>{started ? "Example flow · confirm each action" : "A direction for DRER"}</small></div></div>
+          <div className="agent-plan-list">
+            {[["01", "Understand the request", "Clarify what matters"], ["02", "Gather the right context", "Apps · files · screen"], ["03", "Show the next actions", "You stay in control"]].map(([n, title, sub]) => <div key={n}><span>{n}</span><p>{title}<small>{sub}</small></p><ArrowRight size={13} /></div>)}
+          </div>
+          <div className="agent-plan-foot"><ShieldCheck size={15} /><span>Actions should be visible<br />and yours to approve.</span></div>
+        </div>
+      </div>
+      <div className="agent-workspace-caption"><span><i /> DRER, IN DEVELOPMENT</span><span>A GOAL IS THE STARTING POINT</span></div>
+    </div>
   );
 }
 function ScrollType({
@@ -497,6 +523,24 @@ type Feature = {
   tone: "soft" | "line";
 };
 function DemoImage({ tone, label }: { tone: Feature["tone"]; label: string }) {
+  if (label === "COMPANION") return (
+    <div className="feature-art feature-art-companion">
+      <div className="concept-window"><div className="concept-window-top"><span>DRER · SCREEN CONTEXT</span><span><i /> READY</span></div><div className="concept-screen"><div className="concept-screen-side"><b>the open web</b><i /><i /><i /><i /></div><div className="concept-screen-page"><span>ARTICLE · 6 MIN READ</span><b>A calmer way to<br />work with your day</b><i /><i /><i /><i /></div></div><div className="concept-chat"><span className="concept-avatar"><DrerMark /></span><div><b>What should I know from this?</b><p>Pull out the main ideas and give me a short summary.</p></div><ArrowUpRight size={14} /></div></div>
+      <span className="feature-art-caption">SCREEN CONTEXT · PRODUCT CONCEPT</span>
+    </div>
+  );
+  if (label === "CALENDAR") return (
+    <div className="feature-art feature-art-calendar">
+      <div className="concept-calendar"><div className="concept-calendar-head"><div><span>YOUR WEEK</span><b>Make space for what matters.</b></div><CalendarDays size={17} /></div><div className="concept-days"><span />{["MON", "TUE", "WED", "THU", "FRI"].map((x, i) => <div key={x}><b>{x}</b><small>{12+i}</small></div>)}</div><div className="concept-timegrid"><span>9 AM</span><i /><i /><i /><span>11 AM</span><i /><i /><i /><span>1 PM</span><i /><i /><i /><span>3 PM</span><i /><i /><i /><div className="concept-event event-meeting">Team sync <small>10:00 · Calendar</small></div><div className="concept-event event-focus">Focus time <small>Suggested · Review first</small></div><div className="concept-event event-reminder">Send the proposal <small>Reminder · Your choice</small></div></div><div className="concept-calendar-note"><ShieldCheck size={14} /> Suggested changes stay yours to review.</div></div>
+      <span className="feature-art-caption">CALENDAR + REMINDERS · CONCEPT</span>
+    </div>
+  );
+  if (label === "BUILD") return (
+    <div className="feature-art feature-art-build"><BuildVisual /><span className="feature-art-caption">DESCRIBE → PREVIEW → REFINE · CONCEPT</span></div>
+  );
+  if (label === "PLATFORMS") return (
+    <div className="feature-art feature-art-platforms"><PlatformVisual /><span className="feature-art-caption">CROSS-PLATFORM DIRECTION · VALIDATION IN PROGRESS</span></div>
+  );
   return (
     <div
       className={`relative flex h-full min-h-[320px] items-center justify-center overflow-hidden rounded-[4px] p-[clamp(20px,5vw,64px)] pb-[clamp(36px,6vw,72px)] ${tone === "soft" ? "bg-accent-soft" : "bg-line"}`}
@@ -542,7 +586,7 @@ function FeatureCard({ feature: f }: { feature: Feature }) {
           {f.cta} <Arrow />
         </a>
       </div>
-      <div className="col-span-full row-start-2 mt-7 min-h-[320px] lg:col-span-16 lg:col-start-1 lg:row-start-1 lg:mt-0 lg:min-h-[680px]">
+      <div className="col-span-full row-start-2 mt-7 min-h-[320px] lg:col-span-16 lg:col-start-1 lg:row-start-1 lg:mt-0">
         {f.image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -555,110 +599,6 @@ function FeatureCard({ feature: f }: { feature: Feature }) {
         )}
       </div>
     </article>
-  );
-}
-function LivePlayer() {
-  const ref = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const video = ref.current;
-    if (!video) return;
-    const prefersReduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    setReduced(prefersReduced);
-    if (prefersReduced) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) video.play().catch(() => {});
-        else video.pause();
-      },
-      { threshold: 0.35 },
-    );
-    observer.observe(video);
-    return () => observer.disconnect();
-  }, []);
-  function toggle() {
-    const video = ref.current;
-    if (!video) return;
-    if (video.paused) video.play().catch(() => {});
-    else video.pause();
-  }
-  function seek(e: React.MouseEvent<HTMLDivElement>) {
-    const video = ref.current;
-    if (!video || !video.duration) return;
-    e.stopPropagation();
-    const box = e.currentTarget.getBoundingClientRect();
-    video.currentTime =
-      Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) *
-      video.duration;
-  }
-  return (
-    <div
-      className="group relative overflow-hidden rounded-[18px] bg-panel leading-none shadow-[0_24px_60px_#0006]"
-      data-playing={playing}
-    >
-      <video
-        ref={ref}
-        className="block max-h-[760px] w-full cursor-pointer bg-panel object-contain"
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        poster="/media/drer-macos-live-poster.png"
-        aria-label="Actual DRER macOS integration test recording"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => {
-          const v = e.currentTarget;
-          setProgress(v.duration ? v.currentTime / v.duration : 0);
-        }}
-        onClick={toggle}
-      >
-        <source src="/media/drer-macos-live.mp4" type="video/mp4" />
-        Your browser does not support video playback.
-      </video>
-      <div className="absolute bottom-[18px] left-1/2 flex w-[min(360px,calc(100%-32px))] -translate-x-1/2 translate-y-2 items-center gap-3 rounded-full border border-line bg-panel py-2 pr-4 pl-2 opacity-0 shadow-[0_10px_30px_#0008] transition duration-200 group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100 group-data-[playing=false]:translate-y-0 group-data-[playing=false]:opacity-100 [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
-        <button
-          type="button"
-          className="grid size-[34px] flex-none cursor-pointer place-items-center rounded-full bg-accent text-black hover:bg-accent-soft"
-          onClick={toggle}
-          aria-label={playing ? "Pause recording" : "Play recording"}
-        >
-          {playing ? (
-            <Pause size={15} fill="currentColor" />
-          ) : (
-            <Play size={15} fill="currentColor" />
-          )}
-        </button>
-        <div
-          className="relative h-1 flex-1 cursor-pointer rounded-sm bg-line before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-['']"
-          onClick={seek}
-          role="progressbar"
-          aria-label="Recording progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-        >
-          <span
-            className="absolute inset-0 origin-left rounded-sm bg-accent"
-            style={{ transform: `scaleX(${progress})` }}
-          />
-        </div>
-      </div>
-      {!playing && reduced && (
-        <button
-          type="button"
-          className="absolute inset-0 m-auto grid size-[84px] cursor-pointer place-items-center rounded-full bg-accent text-black"
-          onClick={toggle}
-          aria-label="Play recording"
-        >
-          <Play size={30} fill="currentColor" />
-        </button>
-      )}
-    </div>
   );
 }
 function Walkthrough() {
@@ -782,67 +722,40 @@ export default function Home() {
   return (
     <>
       <main id="main">
-        <section className="hero section-container">
+        <section className="hero agent-hero section-container">
           <div className="hero-main">
+            <span className="agent-hero-eyebrow"><span /> AN OPEN-SOURCE DESKTOP AGENT</span>
             <AnimatedTitle />
             <p className="hero-description">
-              From reading screens and capturing captions to browsing,
-              researching, managing calendars, setting alarms, and organizing
-              meetings—DRER is being built to turn everyday requests into
-              action. Call it by name and put your routines on autopilot, across
-              Windows, macOS, and Linux.
+              Tell DRER what you want done. It’s being built to understand your
+              screen, work across your computer and connected tools, and turn
+              everyday requests into clear next steps. You stay in control of
+              what happens.
             </p>
             <div className="hero-actions">
-              <a href="/get-started" className="button button-orange">
-                <Monitor size={18} /> Explore DRER <ArrowDown size={15} />
+              <a href={repo} className="button button-orange">
+                <Github size={18} /> Explore the project <ArrowDown size={15} />
               </a>
-              <a href={repo} className="button button-outline">
-                <Github size={18} /> Build with us <Arrow />
+              <a href="#intelligence" className="button button-outline">
+                See what we’re building <Arrow />
               </a>
-              <CopyCommand />
             </div>
             <div className="platform-strip">
-              <span className="development-dot" /> IN DEVELOPMENT{" "}
-              <span className="strip-divider" /> Windows <span>·</span> macOS{" "}
+              <span className="development-dot" /> OPEN SOURCE IN DEVELOPMENT{" "}
+              <span className="strip-divider" /> Built for Windows <span>·</span> macOS{" "}
               <span>·</span> Linux
             </div>
           </div>
-          <aside className="whats-new">
-            <h2>
-              <span /> THE NEXT CHAPTER
-            </h2>
-            <a href="#companion">
-              A wake phrase. A whole world of possibilities. <Arrow />
-            </a>
-            <a href="#roadmap">
-              Calendars, reminders, routines, and vibe-building <Arrow />
-            </a>
-            <a href="#platforms">
-              Windows. macOS. Linux. <Arrow />
-            </a>
-          </aside>
         </section>
-        <section
-          className="product-section section-container"
-          aria-label="Recorded DRER macOS integration test"
-        >
-          <div className="rounded-[28px] bg-accent-soft p-[clamp(14px,3vw,40px)] min-[761px]:rounded-[44px]">
-            <LivePlayer />
-          </div>
-          <p className="mx-auto mt-[18px] max-w-[760px] text-center font-body text-[13px] text-muted underline decoration-line underline-offset-4">
-            Recorded macOS integration test · real Apple Reminders, a live AI
-            tool call, Calculator, and Apple Calendar. Native reminders verified
-            after DRER quit. Voice activation and broader automation are still
-            in development.
-          </p>
-        </section>
+        <section className="section-container agent-hero-visual" aria-label="DRER agent workspace preview"><AgentWorkspace /></section>
+        <section className="agent-manifesto section-container"><span className="agent-hero-eyebrow"><span /> FROM INTENT TO ACTION</span><p>One request can touch your screen, your apps, and the tools you already use. DRER is being built to bring that work into one assistant, with clear steps and your say at every turn.</p><a href="#intelligence">Explore the direction <Arrow /></a></section>
         <section
           className="features"
           id="intelligence"
           aria-label="Explore DRER features"
         >
           <FeatureIntroduction />
-          <div className="mx-auto flex w-[calc(100%-140px)] max-w-[1300px] flex-col gap-[90px] max-lg:w-[calc(100%-40px)] max-lg:gap-12">
+          <div className="feature-stack mx-auto flex w-[calc(100%-140px)] max-w-[1300px] flex-col gap-[90px] max-lg:w-[calc(100%-40px)] max-lg:gap-12">
             {features.map((feature) => (
               <FeatureCard key={feature.id} feature={feature} />
             ))}
