@@ -307,6 +307,35 @@
         </div>
       </div>
     </div>
+    <dialog id="first-run" aria-labelledby="setup-title">
+      <div class="setup-heading">
+        <progress id="setup-progress" max="4" value="1" aria-label="Setup progress"></progress>
+        <h1 id="setup-title"></h1>
+        <p id="setup-description"></p>
+      </div>
+      <div class="setup-art" aria-hidden="true">
+        <div class="setup-tray tray-left"><i></i><i></i><i></i></div>
+        <div class="setup-tray tray-right"><i></i><i></i><i></i></div>
+        <div class="setup-device">
+          <div class="setup-base"><i></i><i></i><i></i><i></i></div>
+          <div class="setup-plate">
+            <div class="setup-core">△</div>
+            <div class="setup-grille"></div>
+            <div class="setup-indicator"></div>
+          </div>
+          <div class="setup-key"></div>
+        </div>
+      </div>
+      <div class="setup-copy">
+        <div id="setup-options"></div>
+        <p id="setup-status" role="status"></p>
+        <div class="setup-nav">
+          <button id="setup-back" type="button">Back</button>
+          <button id="setup-next" type="button">Continue</button>
+        </div>
+      </div>
+    </dialog>
     <script src="overlay.js"></script>
+    <script src="setup.js"></script>
   </body>
 </html>

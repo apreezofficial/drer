@@ -20,11 +20,15 @@ const os = require("node:os");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const fs = require("node:fs/promises");
+const { appendFileSync, statSync, truncateSync, writeFileSync, renameSync, readFileSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const { ActionStore, parseRequest, cleanText } = require("./actions");
 const { nativeRequest } = require("./native");
 const { resolveApplication } = require("./app-match");
 const { queryAI, DEFAULT_MODEL } = require("./ai");
+const { listAudio, transcribeAudio } = require("./transcription");
+const { projectCommand } = require("./projects");
+const { mailTurn, sendMail } = require("./mail");
 const { VoiceService } = require("./voice");
 app.setName("DRER");
 app.setPath(
@@ -45,6 +49,16 @@ let window = null,
   encryptedKey = null,
   savedVoiceEnabled = false;
 const configFile = () => path.join(app.getPath("userData"), "config.json");
+function recordLifecycle(event) {
+  try {
+    const log = path.join(app.getPath("userData"), "lifecycle.log");
+    try {
+      if (statSync(log).size > 128000) truncateSync(log);
+    } catch {}
+    appendFileSync(log, `${new Date().toISOString()} [${process.pid}] ${event}\n`, { mode: 0o600 });
+  } catch {}
+}
+
 const trusted = (event) =>
   Boolean(
     window &&
@@ -76,10 +90,14 @@ const voice = new VoiceService({
     if (Notification.isSupported())
       new Notification({ title: "DRER voice", body: text }).show();
   },
-  onCommand: async (question) => {
+  onCommand: async (question, previousReply, onText) => {
     notify("voice:heard", { question });
-    const result = await runRequest({ question, withScreen: false });
-    notify("voice:result", result);
+    const requestId = crypto.randomUUID();
+    const result = await runRequest({
+      question, requestId, withScreen: false,
+      history: previousReply ? [{ role: "assistant", text: previousReply }] : [],
+    }, onText);
+    notify("voice:result", { ...result, requestId });
     return result;
   },
 });
@@ -108,10 +126,14 @@ function applyLaunchAtLogin() {
 const startedHidden = () =>
   process.argv.includes("--background") ||
   (process.platform === "darwin" && app.getLoginItemSettings().wasOpenedAtLogin);
+let setupComplete = false;
+const desktopContext = new Set();
+
 async function loadConfig() {
   await fs.mkdir(app.getPath("userData"), { recursive: true, mode: 0o700 });
   try {
     const cfg = JSON.parse(await fs.readFile(configFile(), "utf8"));
+    setupComplete = cfg.setupComplete === true;
     if (cfg.voice) await voice.configure(cfg.voice);
     savedVoiceEnabled = cfg.voiceEnabled === true;
     if (typeof cfg.launchAtLogin === "boolean") launchAtLogin = cfg.launchAtLogin;
@@ -163,7 +185,15 @@ async function createWindow() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (e) => e.preventDefault());
+  window.on("hide", () => recordLifecycle("window hidden"));
+  window.on("show", () => recordLifecycle("window shown"));
+  window.on("blur", () => recordLifecycle("window lost focus"));
+  window.on("focus", () => recordLifecycle("window focused"));
+  window.webContents.on("render-process-gone", (_, details) => {
+    recordLifecycle(`renderer stopped: ${details.reason} (${details.exitCode})`);
+  });
   window.on("close", (e) => {
+    recordLifecycle("window close requested");
     if (!app.isQuitting) {
       e.preventDefault();
       window.hide();
@@ -171,9 +201,6 @@ async function createWindow() {
   });
   window.on("closed", () => {
     window = null;
-  });
-  window.webContents.on("before-input-event", (_, input) => {
-    if (input.key === "Escape") window.hide();
   });
   await window.loadFile(path.join(__dirname, "../renderer/overlay.html"));
   return window;
@@ -186,6 +213,7 @@ async function showWindow(settings = false) {
 }
 function config() {
   return {
+    setupComplete,
     hasKey: Boolean(key || encryptedKey),
     voice: voice.options,
     model,
@@ -203,25 +231,62 @@ function config() {
     version: app.getVersion(),
   };
 }
-async function captureScreen() {
-  window.hide();
-  await new Promise((resolve) => setTimeout(resolve, 250));
+async function withPermissionWindow(operation) {
+  const owner = window;
+  recordLifecycle("permission-sensitive operation started");
+  const restoreFocus = owner && !owner.isDestroyed() && owner.isVisible() && owner.isFocused();
   try {
-    const display = screen.getPrimaryDisplay();
-    const sources = await desktopCapturer.getSources({
-      types: ["screen"],
-      thumbnailSize: { width: 1920, height: 1080 },
-    });
-    const source =
-      sources.find((s) => s.display_id === String(display.id)) || sources[0];
-    if (!source || source.thumbnail.isEmpty())
-      throw new Error(
-        "Screen capture is unavailable. On macOS, enable Electron/DRER in System Settings → Privacy & Security → Screen & System Audio Recording, then restart the app.",
-      );
-    return source.thumbnail.toDataURL();
+    return await operation();
   } finally {
-    await showWindow();
+    recordLifecycle("permission-sensitive operation returned");
+    if (restoreFocus && !owner.isDestroyed() && !app.isQuitting) {
+      if (!owner.isVisible()) owner.show();
+      app.focus({ steal: true });
+      owner.focus();
+    }
   }
+}
+
+let keyRequest;
+let keyAccessFailed = false;
+
+async function unlockSavedKey() {
+  if (key || !encryptedKey || keyAccessFailed) return;
+  if (!keyRequest) {
+    keyRequest = withPermissionWindow(async () => {
+      try {
+        const saved = await safeStorage.decryptStringAsync(Buffer.from(encryptedKey, "base64"));
+        key = saved.result;
+      } catch {
+        keyAccessFailed = true;
+      }
+    }).finally(() => { keyRequest = null; });
+  }
+  await keyRequest;
+}
+
+async function readProtectedFolder(folder, options) {
+  try {
+    return await withPermissionWindow(() => fs.readdir(app.getPath(folder), options));
+  } catch (error) {
+    if (error.code !== "EACCES" && error.code !== "EPERM") throw error;
+    const label = { desktop: "Desktop", downloads: "Downloads", documents: "Documents" }[folder];
+    throw new Error(`DRER couldn’t read ${label}. Check System Settings → Privacy & Security → Files and Folders.`);
+  }
+}
+
+async function captureScreen() {
+  if (process.platform === "darwin" && systemPreferences.getMediaAccessStatus("screen") === "denied")
+    throw new Error("Enable DRER in System Settings → Privacy & Security → Screen & System Audio Recording, then restart DRER.");
+  const display = screen.getPrimaryDisplay();
+  const sources = await desktopCapturer.getSources({
+    types: ["screen"],
+    thumbnailSize: { width: 1920, height: 1080 },
+  });
+  const source = sources.find((item) => item.display_id === String(display.id)) || sources[0];
+  if (!source || source.thumbnail.isEmpty())
+    throw new Error("No screen image is available. Check DRER’s Screen Recording permission in System Settings.");
+  return source.thumbnail.toDataURL();
 }
 function dayRange(day) {
   const start = new Date();
@@ -272,6 +337,7 @@ async function readSchedule(day) {
   };
 }
 // ---- Approved commands run as visible, stoppable tasks ----
+const mailDrafts = new Map();
 const requests = new Map(); // requestId -> AbortController (many chats at once)
 const tasks = new Map(); // taskId -> task
 const taskView = (t) => ({
@@ -280,15 +346,49 @@ const taskView = (t) => ({
   status: t.status,
   output: t.output,
   chatId: t.chatId,
+  project: t.project,
   background: t.background,
   exitCode: t.exitCode,
   createdAt: t.createdAt,
   startedAt: t.startedAt,
   endedAt: t.endedAt,
 });
+const taskHistoryFile = () => path.join(app.getPath("userData"), "task-history.json");
+
+function saveTaskHistory() {
+  try {
+    const file = taskHistoryFile();
+    writeFileSync(file + ".tmp", JSON.stringify([...tasks.values()].slice(-60).map(taskView)), { mode: 0o600 });
+    renameSync(file + ".tmp", file);
+  } catch (error) {
+    console.warn("Could not save task history:", error.code);
+  }
+}
+
+function loadTaskHistory() {
+  try {
+    for (const task of JSON.parse(readFileSync(taskHistoryFile(), "utf8"))) {
+      if (task.status === "running" || task.status === "pending") {
+        task.status = "stopped";
+        task.output = (task.output || "") + "\nDRER restarted before this task finished.";
+      }
+      tasks.set(task.id, task);
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") console.warn("Could not load task history.");
+  }
+}
+
+function activeProject(chatId) {
+  return [...tasks.values()].reverse().find(
+    (task) => task.chatId === chatId && task.status === "done" && task.project,
+  )?.project;
+}
+
 let publishTimer = null;
 function publishTasks(now = false) {
   if (now) {
+    saveTaskHistory();
     clearTimeout(publishTimer);
     publishTimer = null;
     notify("tasks:update", [...tasks.values()].map(taskView));
@@ -299,13 +399,14 @@ function publishTasks(now = false) {
     notify("tasks:update", [...tasks.values()].map(taskView));
   }, 200);
 }
-function createTask(command, chatId) {
+function createTask(command, chatId, project) {
   const t = {
     id: crypto.randomUUID(),
     command,
     status: "pending",
     output: "",
     chatId: chatId || null,
+    project,
     background: false,
     createdAt: new Date().toISOString(),
   };
@@ -438,7 +539,20 @@ async function saveNativeReminder(action) {
     };
 }
 
+let applicationIndex;
+let applicationIndexTime = 0;
+
+async function installedApplications() {
+  if (applicationIndex && Date.now() - applicationIndexTime < 30000)
+    return applicationIndex;
+  const result = await nativeRequest({ operation: "list-apps" });
+  applicationIndex = result.applications;
+  applicationIndexTime = Date.now();
+  return applicationIndex;
+}
+
 async function executeAction(action) {
+  if (action.kind === "send_email") return withPermissionWindow(() => sendMail(action));
   if (action.kind === "schedule") {
     const { label, text } = await readSchedule(action.day);
     return { kind: "schedule", text, label };
@@ -446,7 +560,7 @@ async function executeAction(action) {
   if (action.kind === "notes") {
     return { kind: "notes", text: await readNotes(action.query) };
   }
-  if (process.platform === "darwin" && action.kind === "reminder") {
+  if (process.platform === "darwin" && action.kind === "reminder" && action.category !== "timer") {
     try {
       return await saveNativeReminder(action);
     } catch (e) {
@@ -568,7 +682,7 @@ async function executeAction(action) {
         operation: "open-app",
         application: resolveApplication(
           action.application,
-          (await nativeRequest({ operation: "list-apps" })).applications,
+          await installedApplications(),
         ),
       });
       return { kind: action.kind, text: `Opened ${result.application}.` };
@@ -600,14 +714,14 @@ async function executeAction(action) {
 }
 function assistantContext(history = []) {
   const recent = (Array.isArray(history) ? history : [])
-    .slice(-6)
+    .slice(-12)
     .map((m) => (m.role === "user" ? "User: " : "DRER: ") + String(m.text || "").slice(0, 400))
     .join("\n");
   return (
     (recent ? "Recent conversation (use it to resolve words like 'them' or 'that'):\n" + recent + "\n" : "") +
     "Platform: " + process.platform + ". Home folder: " + os.homedir() +
     ". DRER notes are saved in " + store.workspace +
-    ". To check something on this computer, call run_command with one concrete, short, read-only shell command (for example `ls`, `df -h`, `pmset -g batt`, `git status`); the user must approve it. Apple Notes can be read with osascript. Never use sudo or destructive commands."
+    ". Use run_command for requested computer work that has no dedicated tool. The user approves the exact command before execution. For a clearly requested multi-step task, propose one scoped command that performs all requested steps in order, stops on failure, and prints the final result. For a new GitHub repository, check for authenticated gh, default to private if visibility is unspecified, and print the repository URL after a successful push. Apple Notes can be read with osascript. Never use sudo or destructive commands."
   );
 }
 // Deterministic routing for requests with a clear intent. A small on-device
@@ -641,10 +755,100 @@ function routeIntent(q) {
     return { kind: "look_screen", question: text };
   return null;
 }
-async function runRequest(payload) {
+async function previewLatestImages(folder, count) {
+  const root = app.getPath(folder);
+  const label = folder === "desktop" ? "Desktop" : "Downloads";
+  const entries = await readProtectedFolder(folder, { withFileTypes: true });
+  const images = await Promise.all(entries
+    .filter((entry) => entry.isFile() && !entry.name.startsWith(".") &&
+      /\.(?:png|jpe?g|gif|webp|heic|tiff?|bmp|avif)$/i.test(entry.name))
+    .map(async (entry) => {
+      const file = path.join(root, entry.name);
+      const stat = await fs.lstat(file).catch(() => null);
+      return stat?.isFile() ? { file, name: entry.name, date: stat.mtimeMs } : null;
+    }));
+  const latest = images.filter(Boolean)
+    .sort((a, b) => b.date - a.date || a.name.localeCompare(b.name))
+    .slice(0, count);
+  if (!latest.length)
+    return { type: "reply", text: `I couldn’t find an image directly in ${label}.` };
+
+  const previews = await Promise.all(latest.map(async ({ file, name }) => {
+    try {
+      const image = await nativeImage.createThumbnailFromPath(file, { width: 900, height: 700 });
+      return { name, url: image.isEmpty() ? null : image.toDataURL() };
+    } catch {
+      return { name, url: null };
+    }
+  }));
+  return {
+    type: "result",
+    text: previews.length === 1
+      ? `Latest image in ${label}`
+      : `Latest ${previews.length} images in ${label}`,
+    imagePreview: previews[0],
+    imagePreviews: previews,
+  };
+}
+
+const audioFolders = new Map();
+
+async function audioRequest(question, payload, chatId, signal) {
+  const folder = /(?:in\s*|my\s+)?(?:downloads|downlaods)\b/i.test(question) ? "downloads"
+    : /\bdesktop\b/i.test(question) ? "desktop"
+    : /\bdocuments\b/i.test(question) ? "documents" : null;
+  const key = chatId ?? "voice";
+  const selected = typeof payload?.audioName === "string" ? payload.audioName : null;
+  const requested = /\b(?:transcribe|transcription|transcript|speech.to.text)\b/i.test(question);
+  const pending = audioFolders.get(key);
+  const recent = Array.isArray(payload?.history) && payload.history.slice(-6).some(
+    (message) => message.role === "user" && /\b(?:transcribe|transcription|transcript)\b/i.test(message.text || ""),
+  );
+  const onlyFolder = /^(?:(?:inside|in|on|from)\s*)?(?:my\s+)?(?:downloads|downlaods|desktop|documents)(?:\s+please)?[.!?]*$/i.test(question);
+  const followUp = (pending || recent) && (onlyFolder ||
+    /^(?:(?:the )?(?:latest|newest|first)(?: one)?|seen|yes(?: please)?)[.!?]*$/i.test(question));
+  if (!selected && !requested && !followUp) return null;
+  const location = selected ? payload.audioFolder : folder || pending;
+  if (!["desktop", "downloads", "documents"].includes(location))
+    return { type: "reply", text: "Where is the audio? I can look in Downloads, Desktop, or Documents." };
+
+  const directory = app.getPath(location);
+  const files = await listAudio(directory, await readProtectedFolder(location, { withFileTypes: true }));
+  audioFolders.set(key, location);
+  if (!files.length) return { type: "reply", text: "I couldn’t find any supported audio files in that folder." };
+  const file = selected ? files.find((item) => item.name === selected) :
+    files.find((item) => question.toLowerCase().includes(item.name.toLowerCase())) ||
+    ((files.length === 1 || /\b(?:latest|newest|first)\b/i.test(question)) ? files[0] : null);
+  if (selected && !file) return { type: "error", text: "That audio file is no longer available." };
+  if (!file) {
+    return {
+      type: "result", text: `Found ${files.length} audio files. Choose one to transcribe on this Mac.`,
+      audioChoices: files.slice(0, 12).map((item) => item.name),
+      audioFolder: location,
+    };
+  }
+  const transcript = await transcribeAudio({
+    directory, name: file.name,
+    model: path.join(app.getPath("userData"), "models", "ggml-base.bin"), signal,
+  });
+  return { type: "result", text: transcript, transcriptName: file.name };
+}
+
+async function runRequest(payload, onVoiceText) {
   const question = cleanText(
     payload?.question || "Describe what is on my screen.",
   );
+  const timingRequest = /^(?:(?:please|can you)\s+)?(?:set\w?|start|create)\b.{0,40}\b(timer|alarm|alatrm|alram)\b/i;
+  const previousPrompt = Array.isArray(payload?.history)
+    ? payload.history.at(-1)?.text
+    : null;
+  const followUp = /^(?:(?:at|for)\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?(?:\s+(?:today|tomorrow))?[.!]?$/i;
+  const actionQuestion =
+    typeof previousPrompt === "string" &&
+    previousPrompt.startsWith("What time should I set the alarm for?") &&
+    followUp.test(question)
+      ? "set an alarm " + question
+      : question;
   let withScreen = payload?.withScreen === true;
   const requestId =
     typeof payload?.requestId === "string" && payload.requestId.length < 80
@@ -657,16 +861,97 @@ async function runRequest(payload) {
   notify("agent:busy", { busy: true, requestId, chatId });
   try {
     if (!withScreen) {
-      const action = parseRequest(question) || routeIntent(question);
+      if (/^(?:done(?: yet)?|is it done|did it finish|what happened)[.!?]*$/i.test(question)) {
+        const task = [...tasks.values()].reverse().find((item) => item.chatId === chatId);
+        if (!task) return { type: "reply", text: "There’s no command recorded for this chat yet." };
+        const status = {
+          pending: "The command is waiting for your approval.",
+          running: "The command is still running.",
+          done: "The command finished successfully.",
+          failed: "The command failed. See the output below.",
+          stopped: "The command stopped.",
+          denied: "The command was declined.",
+        }[task.status];
+        return { type: "result", text: status, commandOutput: task.output || "" };
+      }
+      const audio = await audioRequest(question, payload, chatId, controller.signal);
+      if (audio) return audio;
+      const draftKey = chatId ?? "voice";
+      const pendingMail = mailDrafts.get(draftKey);
+      if (pendingMail && pendingMail.expires < Date.now()) mailDrafts.delete(draftKey);
+      const currentMail = mailDrafts.get(draftKey);
+      const draft = currentMail?.draft;
+      if (draft && /^(?:cancel|discard)(?: the)?(?: email| draft)?[.!]?$/i.test(question)) {
+        if (currentMail.planId) store.cancel(currentMail.planId);
+        mailDrafts.delete(draftKey);
+        return { type: "reply", text: "Email draft discarded." };
+      }
+      const desktopRequest = /^(?:(?:can|could|would) you )?(?:please )?(?:list|show)(?: me)? (?:the |my )?(?:files|folders|contents)(?: and folders)? (?:in|on|from) (?:my |the )?desktop(?: folder)?[.!?]?$/i;
+      const imageQuestion = question.replace(/\blastest\b/gi, "latest");
+      const recentImages = /\b(?:latest|newest|most recent)\s+(?:(\d+)\s+)?(images?|photos?|pictures?|screenshots?)\b/i.exec(imageQuestion)
+        || /\b(?:latest|newest|most recent)\b.{0,12}\b(images?|photos?|pictures?|screenshots?)\b/i.exec(imageQuestion);
+      const downloads = /\bdownloads\b/i.test(imageQuestion);
+      const showImages = /\b(?:show|preview|find|open|check|list)\b/i.test(imageQuestion);
+      if (downloads && recentImages && showImages) {
+        const count = imageQuestion.match(/\b(?:latest|newest|most recent)\s+(\d+)\b|\b(\d+)\s+(?:latest|newest|most recent)\b/i);
+        const plural = /\b(?:images|photos|pictures|screenshots)\b/i.test(recentImages[0]);
+        return await previewLatestImages("downloads", Math.min(20, Math.max(1, Number(count?.[1] || count?.[2]) || (plural ? 5 : 1))));
+      }
+      const latestImage = /^(?:(?:can you|please)\s+)?(?:show(?: me)?|open|find|preview) (?:the |my )?(?:latest|newest|most recent) (?:image|photo|picture|screenshot)(?: (?:on|in|from) (?:my |the )?desktop(?: folder)?)?[.!?]*$/i;
+      const desktopWasListed = desktopContext.has(draftKey) ||
+        (Array.isArray(payload?.history) && payload.history.some(
+          (message) => message.role === "assistant" && /^Your Desktop contains /.test(message.text || ""),
+        ));
+      if (latestImage.test(question) && (desktopWasListed || /\bdesktop\b/i.test(question)))
+        return await previewLatestImages("desktop", 1);
+      if (latestImage.test(question))
+        return { type: "reply", text: "Which folder should I look in? Try “show me the latest image on my Desktop.”" };
+      if (desktopRequest.test(question)) {
+        const entries = (await readProtectedFolder("desktop", { withFileTypes: true }))
+          .filter((entry) => !entry.name.startsWith("."))
+          .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
+        desktopContext.add(draftKey);
+        return {
+          type: "result",
+          text: entries.length ? `Your Desktop contains ${entries.length} visible items.` : "Your Desktop is empty.",
+          entries: entries.slice(0, 100).map((entry) => ({ name: entry.name, folder: entry.isDirectory() })),
+        };
+      }
+      if (currentMail?.planId && /^(?:please )?send (?:it|(?:the )?(?:email|mail|message))(?: now)?[.!]?$/i.test(question))
+        return { type: "reply", text: "Choose Send email on the draft preview to send it." };
+      const mail = mailTurn(question, draft);
+      if (mail) {
+        if (process.platform !== "darwin")
+          return { type: "reply", text: "Sending through Apple Mail requires macOS." };
+        if (currentMail?.planId) store.cancel(currentMail.planId);
+        if (!mail.ready) {
+          mailDrafts.set(draftKey, { draft: mail.draft, expires: Date.now() + 600000 });
+          return { type: "reply", text: mail.text };
+        }
+        const action = { kind: "send_email", draftKey, ...mail.draft };
+        const { id } = store.plan(action);
+        mailDrafts.set(draftKey, { draft: mail.draft, planId: id, expires: Date.now() + 600000 });
+        return { type: "plan", plan: { id, email: mail.draft }, text: "Review the email and choose Send email." };
+      }
+      const appCorrection =
+        process.platform === "darwin" &&
+        typeof previousPrompt === "string" &&
+        previousPrompt.startsWith("No installed app matches") &&
+        /^[\p{L}\d+][\p{L}\d+ .'-]{0,55}$/u.test(question) &&
+        question.split(/\s+/).length <= 5;
+      let action = parseRequest(actionQuestion) || routeIntent(question);
+      if (!action && appCorrection) {
+        try {
+          const application = resolveApplication(question, await installedApplications());
+          action = { kind: "open_application", application };
+        } catch {
+          return { type: "reply", text: "Try “open” followed by the app’s full name, or say “list apps.”" };
+        }
+      }
       if (action) {
         if (action.kind === "look_screen") {
           withScreen = true; // handled by the screen path below (needs Groq)
         } else if (action.kind === "schedule" || action.kind === "notes" || action.kind === "list_applications") {
-          await configurationReady;
-          if (!key && encryptedKey) {
-            const decrypted = await safeStorage.decryptStringAsync(Buffer.from(encryptedKey, "base64"));
-            key = decrypted.result;
-          }
           const data = await executeAction(action);
           return { type: "result", route: "local-action", ...data, ...store.summary() };
         } else {
@@ -678,31 +963,57 @@ async function runRequest(payload) {
         }
       }
     }
-    await configurationReady;
-    if (!key && encryptedKey) {
-      const decrypted = await safeStorage.decryptStringAsync(
-        Buffer.from(encryptedKey, "base64"),
-      );
-      key = decrypted.result;
+    const timing = actionQuestion.match(timingRequest)?.[1].toLowerCase();
+    if (!withScreen && timing) {
+      return {
+        type: "reply",
+        text: timing === "timer"
+          ? "How long should the timer run? Try “set a timer for 10 seconds.”"
+          : "What time should I set the alarm for? Try “7 pm” or “7 am tomorrow.”",
+      };
     }
+    await configurationReady;
+    const aiMode = (process.env.DRER_AI || "auto").toLowerCase();
+    if (withScreen || aiMode !== "local") await unlockSavedKey();
+    if (!key && keyAccessFailed && (withScreen || aiMode === "groq"))
+      throw new Error("DRER couldn’t unlock the saved Groq key. Reopen DRER to retry Keychain access, or save your key again in Settings.");
     if (!key && withScreen)
       throw new Error(
         "Screen analysis needs a Groq key. Add one in Settings. Everything else works on-device.",
       );
     const image = withScreen ? await captureScreen() : null;
     if (controller.signal.aborted) throw new Error("Request cancelled.");
+    const project = activeProject(chatId);
+    const webTerms = /\b(?:html|css|javascript|github|gitub|ithub|repo|repository)\b/i;
+    const projectAction = /\b(?:create|init|scaffold|rename|publish|push)(?:\s|to)/i;
+    const forceProject = !image &&
+      (webTerms.test(question) && projectAction.test(question) ||
+       Boolean(project) && /^(?:please )?(?:push|publish|rename)\b/i.test(question)) &&
+      !/^\s*(?:how (?:do|can|should)|explain|why)\b/i.test(question);
     const result = await queryAI({
       key,
       model,
-      context: assistantContext(payload?.history),
+      forcedTool: forceProject ? "web_project" : undefined,
+      context: assistantContext(payload?.history) +
+        (project ? "\nActive web project: " + JSON.stringify(project) : ""),
       question,
       image,
       signal: controller.signal,
       onProgress: (f) => notify("ai:progress", { fraction: f }),
+      onText: (delta) => {
+        notify("ai:text", { chatId, requestId, delta });
+        onVoiceText?.(delta);
+      },
     });
     if (result.action) {
       if (controller.signal.aborted) throw new Error("Request cancelled.");
       const kind = result.action.kind;
+      if (kind === "web_project") {
+        const plan = projectCommand(result.action, project, (location) => app.getPath(location));
+        if (!plan.command) return { type: "reply", text: plan.text };
+        const task = createTask(plan.command, chatId, plan.project);
+        return { type: "task", task: taskView(task) };
+      }
       if (kind === "run_command") {
         // Never run a model-chosen command without the user's explicit OK.
         const task = createTask(result.action.command, chatId);
@@ -770,13 +1081,19 @@ async function runRequest(payload) {
   }
 }
 handle("app:state", () => ({ ...config(), ...store.summary() }));
-handle("agent:request", runRequest);
+handle("agent:request", (payload) => runRequest(payload));
 handle("agent:confirm", async (id) => {
   if (typeof id !== "string") throw new Error("Invalid action.");
-  return { type: "result", ...(await executeAction(store.take(id))) };
+  const action = store.take(id);
+  if (action.kind === "send_email") mailDrafts.delete(action.draftKey);
+  return { type: "result", ...(await executeAction(action)) };
 });
 handle("agent:cancel-plan", (id) => {
-  if (typeof id === "string") store.cancel(id);
+  if (typeof id !== "string") return;
+  for (const [key, draft] of mailDrafts) {
+    if (draft.planId === id) mailDrafts.delete(key);
+  }
+  store.cancel(id);
   return { ok: true };
 });
 handle("agent:cancel-reminder", async (id) => {
@@ -855,7 +1172,8 @@ handle("config:save", async (cfg) => {
       throw new Error(
         "Secure key storage is unavailable. Configure GROQ_API_KEY in the environment for this session.",
       );
-    const encrypted = await safeStorage.encryptStringAsync(candidate);
+    const encrypted = await withPermissionWindow(() => safeStorage.encryptStringAsync(candidate));
+    keyAccessFailed = false;
     await patchConfig({
       encryptedKey: encrypted.toString("base64"),
       model,
@@ -938,7 +1256,29 @@ async function requestMacAccess() {
   notify("app:state", store.summary());
   return result;
 }
-handle("app:request-access", () => requestMacAccess());
+handle("setup:state", async () => {
+  await configurationReady;
+  return { ...config(), setupComplete: setupComplete && !process.argv.includes("--setup") };
+});
+handle("setup:desktop", async () => {
+  await readProtectedFolder("desktop");
+  return true;
+});
+handle("setup:screen", async () => {
+  if (process.platform !== "darwin") return "system-managed";
+  if (systemPreferences.getMediaAccessStatus("screen") !== "granted") {
+    await shell.openExternal(
+      "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+    );
+  }
+  return systemPreferences.getMediaAccessStatus("screen");
+});
+handle("setup:finish", async () => {
+  await patchConfig({ setupComplete: true });
+  setupComplete = true;
+  if (savedVoiceEnabled && !voice.enabled) voice.start();
+});
+handle("app:request-access", () => withPermissionWindow(requestMacAccess));
 handle("app:permissions", async () => {
   if (process.platform === "darwin")
     await shell.openExternal(
@@ -1013,7 +1353,6 @@ if (!app.requestSingleInstanceLock()) {
   app
     .whenReady()
     .then(async () => {
-      if (process.platform === "darwin") app.dock.hide();
       Menu.setApplicationMenu(
         Menu.buildFromTemplate([
           {
@@ -1058,9 +1397,7 @@ if (!app.requestSingleInstanceLock()) {
       configurationReady = loadConfig().then(() => {
         notify("config:ready");
         applyLaunchAtLogin();
-        // Ask for Reminders/Calendar up front so timers become native alerts.
-        requestMacAccess().catch(() => {});
-        if (savedVoiceEnabled || process.argv.includes("--voice")) {
+        if ((setupComplete && savedVoiceEnabled) || process.argv.includes("--voice")) {
           voice.start();
           // Preload an already-downloaded model so the first command is fast.
           if ((process.env.DRER_AI || "auto").toLowerCase() !== "groq")
@@ -1069,6 +1406,8 @@ if (!app.requestSingleInstanceLock()) {
               .catch((e) => console.warn("DRER warm-up skipped:", e.message));
         }
       });
+      await configurationReady;
+      loadTaskHistory();
       await createWindow();
       await createTray();
       const timer = setInterval(
@@ -1094,6 +1433,7 @@ app.on("activate", () => {
   if (store) showWindow();
 });
 app.on("before-quit", () => {
+  recordLifecycle("app quit requested");
   app.isQuitting = true;
   for (const c of requests.values()) c.abort();
   for (const t of tasks.values()) t.child?.kill("SIGTERM");

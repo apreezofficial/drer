@@ -51,7 +51,10 @@ function resolveClock(value, now = Date.now(), day) {
 function parseRequest(input, now = Date.now()) {
   const text = cleanText(input)
     .replace(/^(?:(?:hey|hi)[,\s]+)?(?:drer[,!:\s]+)?/i, "")
+    .replace(/^(?:setb|sett)\s+/i, "set ")
+    .replace(/\b(?:alatrm|alram)\b/gi, "alarm")
     .replace(/\balarm(?=to|at|for)/gi, "alarm ")
+    .replace(/^(set|start|create) (?:a |an )?(\d+(?:\.\d+)?)\s*[- ]?\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\s+timer\b/i, "$1 a timer for $2 $3")
     .trim();
   if (
     /^(?:list|show)(?: me)?(?: my)? (?:reminders|timers|alarms)[.!]?$/i.test(
@@ -66,7 +69,7 @@ function parseRequest(input, now = Date.now()) {
   )
     return { kind: "cancel_reminders" };
   const reminder = text.match(
-    /^(?:remind me|(?:set|start|create)(?: me)? (?:a |an |the |my )?(?:timer|alarm))\s*(?:(?:in|for|of)\s*)?(\d+(?:\.\d+)?)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b(?:\s+(?:(?:to|about|called)\s+)?(.+))?[.!]?$/i,
+    /^(?:remind me|(?:set(?: up)?|start|create)(?: me)? (?:a |an |the |my )?(?:timer|alarm))\s*(?:(?:in|for|of)\s*)?(\d+(?:\.\d+)?)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b(?:\s+(?:(?:to|about|called)\s+)?(.+))?[.!]?$/i,
   );
   if (reminder) {
     const factor = /^s/i.test(reminder[2])
@@ -96,7 +99,7 @@ function parseRequest(input, now = Date.now()) {
     };
   }
   const alarm = text.match(
-    /^(?:(?:set|create)(?: me)? (?:an? |the |my )?(?:alarm|reminder)|wake me|remind me)\s+(?:to|at|for)?\s*(?:(today|tomorrow)\s+(?:at\s+)?)?(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)(?:\s+(today|tomorrow))?(?:\s+(?:to|about)\s+(.+?))?(?:\s+for me)?[.!]?$/i,
+    /^(?:(?:set(?: up)?|create)(?: me)? (?:an? |the |my )?(?:alarm|reminder)|wake me|remind me)\s+(?:to|at|for|by)?\s*(?:(today|tomorrow)\s+(?:at\s+)?)?(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)(?:\s+(today|tomorrow))?(?:\s+(?:to|about)\s+(.+?))?(?:\s+for me)?[.!]?$/i,
   );
   if (alarm)
     return {

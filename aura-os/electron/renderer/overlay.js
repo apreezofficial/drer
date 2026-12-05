@@ -36,6 +36,7 @@ function ensureChat() {
   if (current) return current;
   current = { id: newId(), title: "New chat", messages: [], at: Date.now() };
   chats.unshift(current);
+  store.set("drer.activeChat", current.id);
   return current;
 }
 function renderChatList() {
@@ -78,14 +79,22 @@ function renderChatList() {
 }
 function openChat(chat) {
   current = chat;
+  store.set("drer.activeChat", chat.id);
+  taskCards.clear();
   $("messages").replaceChildren();
-  for (const m of chat.messages) message(m.role, m.text, m.kind, false);
+  for (const m of chat.messages) {
+    const task = m.taskId && tasksById.get(m.taskId);
+    if (task) renderTaskCard(task);
+    else message(m.role, m.text, m.kind, false);
+  }
   syncEmpty();
   setView("chat");
   renderChatList();
 }
 function startNewChat() {
   current = null;
+  store.set("drer.activeChat", null);
+  taskCards.clear();
   $("messages").replaceChildren();
   syncEmpty();
   renderChatList();
@@ -217,7 +226,7 @@ function message(role, text, kind = "", persist = true) {
   label.textContent = role === "reminder" ? "Reminder delivered" : role === "test" ? "Recorded system test" : "DRER";
   const content = document.createElement("div");
   content.className = "md";
-  if (role === "assistant" && kind !== "error" && kind !== "task") renderMarkdown(content, text);
+  if (role === "assistant" && kind !== "error" && kind !== "task" && kind !== "transcript") renderMarkdown(content, text);
   else {
     const p = document.createElement("p");
     p.textContent = text;
@@ -369,15 +378,48 @@ function openResultButton(article, result) {
   });
   article.append(button);
 }
-function renderResult(result) {
-  if (result.type === "task") return renderTaskCard(result.task);
+function renderResult(result, targetChatId) {
+  if (result.type === "task") {
+    const task = result.task;
+    const target = targetChatId ? chats.find((chat) => chat.id === targetChatId) : ensureChat();
+    if (!target) return;
+    if (!target.messages.some((entry) => entry.taskId === task.id)) {
+      target.messages.push({ role: "assistant", text: "Command task", kind: "task", taskId: task.id });
+      saveChats();
+    }
+    if (target === current) return renderTaskCard(task);
+    return;
+  }
+  if (targetChatId && targetChatId !== current?.id) {
+    const target = chats.find((chat) => chat.id === targetChatId);
+    const reply = result.text || result.plan?.text;
+    if (target && reply) {
+      target.messages.push({ role: "assistant", text: String(reply).slice(0, 4000), kind: result.transcriptName ? "transcript" : result.type === "error" ? "error" : "success" });
+      saveChats();
+      renderChatList();
+    }
+    return;
+  }
   if (result.type === "plan") {
-    const article = message("assistant", result.plan.text, "plan");
+    const email = result.plan.email;
+    const article = message("assistant", email ? "Review this email before sending." : result.plan.text, "plan");
+    if (email) {
+      const preview = document.createElement("dl");
+      preview.className = "mail-preview";
+      for (const [label, value] of [["To", email.to], ["Subject", email.subject], ["Message", email.body]]) {
+        const term = document.createElement("dt");
+        term.textContent = label;
+        const description = document.createElement("dd");
+        description.textContent = value;
+        preview.append(term, description);
+      }
+      article.append(preview);
+    }
     const buttons = document.createElement("div");
     buttons.className = "plan-actions";
     const confirm = document.createElement("button");
     confirm.className = "action-button";
-    confirm.textContent = "Confirm action";
+    confirm.textContent = email ? "Send email" : "Confirm action";
     const cancel = document.createElement("button");
     cancel.className = "pill";
     cancel.textContent = "Cancel";
@@ -405,7 +447,80 @@ function renderResult(result) {
     });
     return;
   }
-  const article = message("assistant", result.text, result.type === "error" ? "error" : "success");
+  const article = message("assistant", result.text,
+    result.transcriptName ? "transcript" : result.type === "error" ? "error" : "success");
+  if (result.transcriptName) {
+    const file = document.createElement("small");
+    file.textContent = result.transcriptName + " · Transcribed on this Mac";
+    article.prepend(file);
+  }
+  if (result.audioChoices?.length) {
+    const picker = document.createElement("div");
+    picker.className = "audio-picker";
+    const chat = ensureChat();
+    for (const name of result.audioChoices) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "pill";
+      button.textContent = name;
+      button.addEventListener("click", async () => {
+        if (busyChats.has(chat.id)) return;
+        const requestId = newId();
+        busyChats.set(chat.id, requestId);
+        setBusy();
+        button.disabled = true;
+        message("user", "Transcribe " + name);
+        try {
+          const reply = await window.drer.request({
+            question: "Transcribe selected audio", audioName: name,
+            audioFolder: result.audioFolder, chatId: chat.id, requestId,
+          });
+          renderResult(reply, chat.id);
+        } catch (error) {
+          renderResult({ type: "error", text: error.message }, chat.id);
+        } finally {
+          button.disabled = false;
+          busyChats.delete(chat.id);
+          setBusy();
+        }
+      });
+      picker.append(button);
+    }
+    article.append(picker);
+  }
+  if (result.commandOutput) {
+    const output = document.createElement("pre");
+    output.className = "cmd-out";
+    output.textContent = result.commandOutput;
+    article.append(output);
+  }
+  if (result.entries?.length) {
+    const list = document.createElement("ul");
+    list.className = "desktop-files";
+    for (const entry of result.entries) {
+      const item = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = entry.name;
+      const type = document.createElement("small");
+      type.textContent = entry.folder ? "Folder" : "File";
+      item.append(name, type);
+      list.append(item);
+    }
+    article.append(list);
+  }
+  for (const preview of result.imagePreviews || (result.imagePreview ? [result.imagePreview] : [])) {
+    const figure = document.createElement("figure");
+    figure.className = "desktop-image-preview";
+    const image = document.createElement("img");
+    image.className = "screen-result";
+    image.alt = preview.name;
+    if (preview.url) image.src = preview.url;
+    const caption = document.createElement("figcaption");
+    caption.textContent = preview.url ? preview.name : preview.name + " · Preview unavailable";
+    if (preview.url) figure.append(image);
+    figure.append(caption);
+    article.append(figure);
+  }
   if (result.screenshot) {
     const image = document.createElement("img");
     image.src = result.screenshot;
@@ -422,6 +537,24 @@ function renderResult(result) {
   if (result.reminders) showReminders(result.reminders);
   openResultButton(article, result);
   hideProgress();
+}
+
+const streamingReplies = new Map();
+
+window.drer.on("ai:text", ({ chatId, requestId, delta }) => {
+  if (chatId !== null && (chatId !== chatKey() || busyChats.get(chatId) !== requestId)) return;
+  let reply = streamingReplies.get(requestId);
+  if (!reply?.article.isConnected) {
+    const article = message("assistant", "", "", false);
+    reply = { article, content: article.querySelector(".md") };
+    streamingReplies.set(requestId, reply);
+  }
+  reply.content.append(document.createTextNode(delta));
+});
+
+function removeStream(requestId) {
+  streamingReplies.get(requestId)?.article.remove();
+  streamingReplies.delete(requestId);
 }
 
 /* ---------- composer ---------- */
@@ -455,12 +588,14 @@ $("request-form").addEventListener("submit", async (e) => {
   busyChats.set(key, requestId);
   setBusy();
   try {
-    const history = chat.messages.slice(-7, -1);
+    const history = chat.messages.slice(0, -1).filter((entry) => !entry.taskId && entry.kind !== "transcript").slice(-12);
     const result = await window.drer.request({ question, withScreen, requestId, chatId: key, history });
+    removeStream(requestId);
     renderResult(result, key);
   } catch (err) {
     message("assistant", err.message, "error");
   } finally {
+    removeStream(requestId);
     busyChats.delete(key);
     setBusy();
   }
@@ -564,12 +699,17 @@ function applyTask(t) {
   tasksById.set(t.id, t);
   const card = taskCards.get(t.id);
   if (card) {
-    card.status.textContent = statusWords[t.status] + (t.background ? " · background" : "") + (t.exitCode != null ? " · exit " + t.exitCode : "");
-    card.out.hidden = !t.output;
-    card.out.textContent = t.output || "";
+    card.status.textContent = t.status === "done"
+      ? (t.exitCode === 0 ? "Completed successfully" : "Finished with an error")
+      : statusWords[t.status] + (t.background ? " · background" : "");
+    const finished = ["done", "failed", "stopped"].includes(t.status);
+    card.out.hidden = !t.output && !finished;
+    card.out.textContent = t.output || (finished ? "The command produced no output." : "");
     card.out.scrollTop = card.out.scrollHeight;
     card.stop.hidden = t.status !== "running";
-    if (t.status !== "pending") card.buttons.remove();
+    if (t.status !== "pending") {
+      card.buttons.remove();
+    }
   }
   renderActivity();
   updateActivityBadge();
@@ -597,10 +737,10 @@ function renderActivity() {
     head.append(cmd, st);
     row.append(head);
     if (t.output) {
-      const o = document.createElement("pre");
-      o.className = "cmd-out";
-      o.textContent = t.output.slice(-1500);
-      row.append(o);
+      const output = document.createElement("pre");
+      output.className = "cmd-out";
+      output.textContent = t.output;
+      row.append(output);
     }
     if (t.status === "running") {
       const b = document.createElement("button");
@@ -626,6 +766,8 @@ window.drer.on("tasks:update", (list) => {
 window.drer.on("tasks:done", (t) => applyTask(t));
 window.drer.tasks().then((list) => {
   for (const t of list) tasksById.set(t.id, t);
+  const previous = chats.find((chat) => chat.id === store.get("drer.activeChat", null));
+  if (!current && previous) openChat(previous);
   renderActivity();
   updateActivityBadge();
 });
@@ -731,7 +873,10 @@ $("tip-dismiss").addEventListener("click", () => {
 });
 window.drer.on("voice:state", (data) => paintVoice(data.enabled, data.text));
 window.drer.on("voice:heard", (data) => message("user", data.question + " [voice]"));
-window.drer.on("voice:result", renderResult);
+window.drer.on("voice:result", (result) => {
+  removeStream(result.requestId);
+  renderResult(result);
+});
 window.drer.on("voice:wake", () => {
   $("voice-status").textContent = "Hmm? Listening for your request…";
 });

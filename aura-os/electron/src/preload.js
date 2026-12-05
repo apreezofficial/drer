@@ -1,6 +1,10 @@
 const { contextBridge, ipcRenderer } = require("electron");
 const listeners = new Map();
 contextBridge.exposeInMainWorld("drer", {
+  setupState: () => ipcRenderer.invoke("setup:state"),
+  checkDesktop: () => ipcRenderer.invoke("setup:desktop"),
+  setupScreen: () => ipcRenderer.invoke("setup:screen"),
+  finishSetup: () => ipcRenderer.invoke("setup:finish"),
   configureVoice: (value) => ipcRenderer.invoke("voice:configure", value),
   toggleVoice: (enabled) => ipcRenderer.invoke("voice:toggle", enabled),
   voiceDiagnostics: () => ipcRenderer.invoke("voice:diagnostics"),
@@ -42,6 +46,7 @@ contextBridge.exposeInMainWorld("drer", {
         "reminder:due",
         "app:error",
         "ai:progress",
+        "ai:text",
         "tasks:update",
         "tasks:done",
         "test:result",

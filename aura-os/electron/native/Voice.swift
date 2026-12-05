@@ -91,7 +91,7 @@ final class VoiceAudioGate: @unchecked Sendable {
                         self.latest=text;self.failures=0
                         voiceEvent(["type":"partial","text":text])
                         self.silence?.invalidate()
-                        self.silence=Timer.scheduledTimer(withTimeInterval:0.6,repeats:false) { _ in Task { @MainActor in self.finish(token) } }
+                        self.silence=Timer.scheduledTimer(withTimeInterval:0.45,repeats:false) { _ in Task { @MainActor in self.finish(token) } }
                     }
                     if result.isFinal {self.finish(token)}
                 } else if let error {

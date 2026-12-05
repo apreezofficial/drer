@@ -1,6 +1,7 @@
 function normalize(name) {
   return name
     .toLowerCase()
+    .replace(/\bplus\b|\+/g, " plus ")
     .normalize("NFKD")
     .replace(/[^a-z0-9]/g, "");
 }
@@ -19,7 +20,7 @@ function distance(a, b) {
   return row[b.length];
 }
 function resolveApplication(query, apps) {
-  const q = normalize(query);
+  const q = normalize(query.replace(/^(?:my|the)\s+/i, ""));
   if (!q) throw new Error("Tell me which app to open.");
   const ranked = apps
     .map(({ name }) => {

@@ -302,14 +302,49 @@ class VoiceService {
     this.pauseListener();
     try {
       if (intent.wake) {
+        this.pendingActionReply = null;
         this.onWake();
         await this.speak(this.greeting());
         this.router.until = this.router.clock() + 12000;
       } else {
-        const result = await this.onCommand(intent.command);
+        const previousReply = this.pendingActionReply;
+        this.pendingActionReply = null;
+        const startedAt = Date.now();
+        let pendingText = "";
+        let spokeStream = false;
+        let speech = Promise.resolve();
+        const queueSpeech = (text) => {
+          const phrase = text.replace(/[*#`_]/g, "").trim();
+          if (!phrase) return;
+          spokeStream = true;
+          speech = speech.then(() => this.speak(phrase)).catch((error) => this.status(error.message));
+        };
+        const onText = this.options.spokenReplies ? (delta) => {
+          pendingText += delta;
+          const sentence = pendingText.match(/^[\s\S]+?[.!?](?=\s)/);
+          if (sentence) {
+            queueSpeech(sentence[0]);
+            pendingText = pendingText.slice(sentence[0].length);
+          }
+        } : undefined;
+        const result = await this.onCommand(intent.command, previousReply, onText);
+        console.info("DRER voice command processing:", Date.now() - startedAt, "ms");
+        if (result.text?.startsWith("What time should I set the alarm for?") ||
+            result.text?.startsWith("No installed app matches")) {
+          this.pendingActionReply = result.text;
+        }
         await this.acknowledgement;
-        if (this.options.spokenReplies)
-          await this.speak(result.text || "Done.");
+        if (this.options.spokenReplies) {
+          if (spokeStream) {
+            if (result.type !== "error") queueSpeech(pendingText);
+            await speech;
+            if (result.type === "error") await this.speak(result.text);
+          } else {
+            await this.speak(result.text || "Done.");
+          }
+        }
+        if (this.pendingActionReply || result.text?.startsWith("I have ") ||
+            result.text?.startsWith("Who should receive the email?")) this.router.until = this.router.clock() + 12000;
       }
     } finally {
       await new Promise((resolve) => setTimeout(resolve, 120));
