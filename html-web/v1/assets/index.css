@@ -107,3 +107,67 @@ body:has(.drer-snap-home) > .xfooter { display: none; }
   }
   .drer-snap-home { min-height: 142.86vh; }
 }
+
+/* A brief sketch before the homepage settles. */
+.drer-snap-home .launch-sketch {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: start center;
+  padding-top: clamp(16px, 5vh, 58px);
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--accent);
+  background: var(--bg);
+  animation: drer-sketch-out 1.45s ease both;
+}
+
+.drer-snap-home .launch-sketch svg {
+  display: block;
+  width: min(92%, 860px);
+  margin-top: clamp(30px, 10vh, 110px);
+  overflow: visible;
+}
+
+.drer-snap-home .launch-line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: drer-sketch-draw .65s .36s ease-in-out forwards;
+}
+.drer-snap-home .launch-cursor { fill: currentColor; stroke: var(--bg); stroke-width: 1.5; }
+.drer-snap-home .launch-cursor-left { animation: drer-cursor-left 1s ease-in-out both; }
+.drer-snap-home .launch-cursor-right { animation: drer-cursor-right 1s ease-in-out both; }
+.drer-snap-home .launch-point { fill: currentColor; animation: drer-sketch-point .4s .28s both; }
+
+@keyframes drer-sketch-out {
+  0%, 68% { opacity: 1; visibility: visible; }
+  100% { opacity: 0; visibility: hidden; }
+}
+@keyframes drer-sketch-draw { to { stroke-dashoffset: 0; } }
+@keyframes drer-sketch-point {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+@keyframes drer-cursor-left {
+  0% { transform: translate(95px, 42px); opacity: 0; }
+  14% { opacity: 1; }
+  36% { transform: translate(430px, 205px); }
+  68% { transform: translate(139px, 205px); }
+  83% { transform: translate(139px, 87px); }
+  100% { transform: translate(278px, 87px); }
+}
+@keyframes drer-cursor-right {
+  0% { transform: translate(790px, 380px); opacity: 0; }
+  14% { opacity: 1; }
+  36% { transform: translate(430px, 205px); }
+  68% { transform: translate(721px, 205px); }
+  83% { transform: translate(721px, 323px); }
+  100% { transform: translate(582px, 323px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drer-snap-home .launch-sketch { display: none; }
+}
