@@ -28,9 +28,14 @@ const store = {
 let chats = store.get("drer.chats", []);
 let current = null;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function syncVoiceContext() {
+  const history = (current?.messages || []).filter((entry) => !entry.taskId && entry.kind !== "transcript").slice(-12);
+  window.drer.setVoiceContext({ chatId: current?.id, history }).catch(() => {});
+}
 function saveChats() {
   chats = chats.slice(0, 50);
   store.set("drer.chats", chats);
+  syncVoiceContext();
 }
 function ensureChat() {
   if (current) return current;
@@ -80,6 +85,7 @@ function renderChatList() {
 function openChat(chat) {
   current = chat;
   store.set("drer.activeChat", chat.id);
+  syncVoiceContext();
   taskCards.clear();
   $("messages").replaceChildren();
   for (const m of chat.messages) {
@@ -94,6 +100,7 @@ function openChat(chat) {
 function startNewChat() {
   current = null;
   store.set("drer.activeChat", null);
+  syncVoiceContext();
   taskCards.clear();
   $("messages").replaceChildren();
   syncEmpty();
@@ -540,9 +547,10 @@ function renderResult(result, targetChatId) {
 }
 
 const streamingReplies = new Map();
+const voiceStreams = new Set();
 
 window.drer.on("ai:text", ({ chatId, requestId, delta }) => {
-  if (chatId !== null && (chatId !== chatKey() || busyChats.get(chatId) !== requestId)) return;
+  if (chatId !== null && (chatId !== chatKey() || busyChats.get(chatId) !== requestId && !voiceStreams.has(requestId))) return;
   let reply = streamingReplies.get(requestId);
   if (!reply?.article.isConnected) {
     const article = message("assistant", "", "", false);
@@ -872,10 +880,22 @@ $("tip-dismiss").addEventListener("click", () => {
   store.set("drer.tipDismissed", true);
 });
 window.drer.on("voice:state", (data) => paintVoice(data.enabled, data.text));
-window.drer.on("voice:heard", (data) => message("user", data.question + " [voice]"));
+window.drer.on("voice:heard", ({ chatId, question, requestId }) => {
+  if (requestId) voiceStreams.add(requestId);
+  if (!chatId || current?.id === chatId) {
+    message("user", question);
+    return;
+  }
+  const chat = chats.find((item) => item.id === chatId);
+  if (chat) {
+    chat.messages.push({ role: "user", text: question, kind: "" });
+    saveChats();
+  }
+});
 window.drer.on("voice:result", (result) => {
+  voiceStreams.delete(result.requestId);
   removeStream(result.requestId);
-  renderResult(result);
+  renderResult(result, result.chatId);
 });
 window.drer.on("voice:wake", () => {
   $("voice-status").textContent = "Hmm? Listening for your request…";

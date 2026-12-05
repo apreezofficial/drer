@@ -75,6 +75,7 @@ function handle(channel, fn) {
 function notify(channel, data) {
   if (window && !window.isDestroyed()) window.webContents.send(channel, data);
 }
+let voiceConversation = { chatId: null, history: [] };
 const voice = new VoiceService({
   onState: (state) => {
     notify("voice:state", state);
@@ -91,13 +92,14 @@ const voice = new VoiceService({
       new Notification({ title: "DRER voice", body: text }).show();
   },
   onCommand: async (question, previousReply, onText) => {
-    notify("voice:heard", { question });
+    const { chatId, history } = voiceConversation;
     const requestId = crypto.randomUUID();
-    const result = await runRequest({
-      question, requestId, withScreen: false,
-      history: previousReply ? [{ role: "assistant", text: previousReply }] : [],
-    }, onText);
-    notify("voice:result", { ...result, requestId });
+    notify("voice:heard", { question, chatId, requestId });
+    const previous = previousReply && history.at(-1)?.text !== previousReply
+      ? [...history, { role: "assistant", text: previousReply }]
+      : history;
+    const result = await runRequest({ question, requestId, chatId, withScreen: false, history: previous }, onText);
+    notify("voice:result", { ...result, requestId, chatId });
     return result;
   },
 });
@@ -712,17 +714,23 @@ async function executeAction(action) {
   notify("app:state", store.summary());
   return { ...result, ...store.summary() };
 }
-function assistantContext(history = []) {
-  const recent = (Array.isArray(history) ? history : [])
-    .slice(-12)
-    .map((m) => (m.role === "user" ? "User: " : "DRER: ") + String(m.text || "").slice(0, 400))
-    .join("\n");
-  return (
-    (recent ? "Recent conversation (use it to resolve words like 'them' or 'that'):\n" + recent + "\n" : "") +
-    "Platform: " + process.platform + ". Home folder: " + os.homedir() +
-    ". DRER notes are saved in " + store.workspace +
-    ". Use run_command for requested computer work that has no dedicated tool. The user approves the exact command before execution. For a clearly requested multi-step task, propose one scoped command that performs all requested steps in order, stops on failure, and prints the final result. For a new GitHub repository, check for authenticated gh, default to private if visibility is unspecified, and print the repository URL after a successful push. Apple Notes can be read with osascript. Never use sudo or destructive commands."
-  );
+function conversationHistory(history) {
+  return (Array.isArray(history) ? history : []).slice(-12)
+    .filter((entry) => entry && ["user", "assistant"].includes(entry.role) &&
+      typeof entry.text === "string" && entry.kind !== "transcript" && !entry.taskId)
+    .map(({ role, text }) => ({ role, text: text.slice(0, 1600) }));
+}
+
+function assistantContext(chatId) {
+  const facts = [...tasks.values()].filter((task) => task.chatId === chatId).slice(-4)
+    .map(({ status, exitCode, project }) => ({ status, exitCode, project }));
+  return [
+    "Platform: " + process.platform + ". Home folder: " + os.homedir() + ".",
+    "DRER notes are saved in " + store.workspace + ".",
+    "Use tools for actual actions. For shell commands, wait for approval and report the actual result. An exit code confirms only that command, never the full user goal.",
+    "For a scoped sequence, stop on failure and print what changed. GitHub repositories default to private. Never use sudo or destructive commands.",
+    facts.length ? "Recent execution records (no raw command output): " + JSON.stringify(facts) : "",
+  ].filter(Boolean).join("\n");
 }
 // Deterministic routing for requests with a clear intent. A small on-device
 // model picks tools unreliably, so these never depend on it.
@@ -994,7 +1002,8 @@ async function runRequest(payload, onVoiceText) {
       key,
       model,
       forcedTool: forceProject ? "web_project" : undefined,
-      context: assistantContext(payload?.history) +
+      history: conversationHistory(payload?.history),
+      context: assistantContext(chatId) +
         (project ? "\nActive web project: " + JSON.stringify(project) : ""),
       question,
       image,
@@ -1184,6 +1193,12 @@ handle("config:save", async (cfg) => {
     await patchConfig({ model, voice: voice.options });
   }
   return config();
+});
+handle("voice:context", (payload) => {
+  voiceConversation = {
+    chatId: typeof payload?.chatId === "string" ? payload.chatId.slice(0, 80) : null,
+    history: conversationHistory(payload?.history),
+  };
 });
 handle("voice:configure", async (options) => {
   await voice.configure(options);

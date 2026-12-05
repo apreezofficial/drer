@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("drer", {
   checkDesktop: () => ipcRenderer.invoke("setup:desktop"),
   setupScreen: () => ipcRenderer.invoke("setup:screen"),
   finishSetup: () => ipcRenderer.invoke("setup:finish"),
+  setVoiceContext: (value) => ipcRenderer.invoke("voice:context", value),
   configureVoice: (value) => ipcRenderer.invoke("voice:configure", value),
   toggleVoice: (enabled) => ipcRenderer.invoke("voice:toggle", enabled),
   voiceDiagnostics: () => ipcRenderer.invoke("voice:diagnostics"),
