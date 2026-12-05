@@ -12,6 +12,7 @@ const {
   safeStorage,
   systemPreferences,
   Notification,
+  net,
 } = require("electron");
 const { execFile, spawn } = require("node:child_process");
 const { promisify } = require("node:util");
@@ -687,7 +688,10 @@ async function executeAction(action) {
           await installedApplications(),
         ),
       });
-      return { kind: action.kind, text: `Opened ${result.application}.` };
+      const followUp = action.followUp
+        ? `\nThe next step is still pending: “${action.followUp}.”`
+        : "";
+      return { kind: action.kind, text: `Opened ${result.application}.${followUp}` };
     }
     const name = String(action.application).toLowerCase();
     const map =
@@ -982,8 +986,8 @@ async function runRequest(payload, onVoiceText) {
     }
     await configurationReady;
     const aiMode = (process.env.DRER_AI || "auto").toLowerCase();
-    if (withScreen || aiMode !== "local") await unlockSavedKey();
-    if (!key && keyAccessFailed && (withScreen || aiMode === "groq"))
+    if (withScreen || aiMode === "groq" || (aiMode === "auto" && net.isOnline())) await unlockSavedKey();
+    if (!key && keyAccessFailed && (withScreen || aiMode === "groq" || (aiMode === "auto" && net.isOnline())))
       throw new Error("DRER couldn’t unlock the saved Groq key. Reopen DRER to retry Keychain access, or save your key again in Settings.");
     if (!key && withScreen)
       throw new Error(
@@ -1001,6 +1005,7 @@ async function runRequest(payload, onVoiceText) {
     const result = await queryAI({
       key,
       model,
+      online: net.isOnline(),
       forcedTool: forceProject ? "web_project" : undefined,
       history: conversationHistory(payload?.history),
       context: assistantContext(chatId) +
@@ -1054,6 +1059,7 @@ async function runRequest(payload, onVoiceText) {
             key,
             model,
             noTools: true,
+            online: net.isOnline(),
             question:
               'The user asked: "' +
               question +
@@ -1073,6 +1079,8 @@ async function runRequest(payload, onVoiceText) {
         route: "ai-tool",
         model: result.model,
         tokens: result.tokens,
+        local: result.local,
+        fallbackReason: result.fallbackReason,
         ...(await executeAction(result.action)),
       };
     }
@@ -1415,7 +1423,7 @@ if (!app.requestSingleInstanceLock()) {
         if ((setupComplete && savedVoiceEnabled) || process.argv.includes("--voice")) {
           voice.start();
           // Preload an already-downloaded model so the first command is fast.
-          if ((process.env.DRER_AI || "auto").toLowerCase() !== "groq")
+          if ((process.env.DRER_AI || "auto").toLowerCase() === "local")
             require("./local-ai")
               .warmLocal()
               .catch((e) => console.warn("DRER warm-up skipped:", e.message));

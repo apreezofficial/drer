@@ -204,11 +204,11 @@
             <h3>Where answers come from</h3>
             <div class="card">
               <div class="row">
-                <div><strong>Provider</strong><p>On-device keeps everything on your Mac. Screen analysis always needs Groq.</p></div>
+                <div><strong>Provider</strong><p>Online first switches to on-device for text if you’re offline or Groq goes 5 seconds without a response. Screen analysis needs Groq.</p></div>
                 <div class="seg" id="ai-mode" role="group" aria-label="Provider">
-                  <button data-mode="auto">Auto</button>
+                  <button data-mode="auto">Online first</button>
                   <button data-mode="local">On-device</button>
-                  <button data-mode="groq">Groq</button>
+                  <button data-mode="groq">Groq only</button>
                 </div>
               </div>
               <div class="row">

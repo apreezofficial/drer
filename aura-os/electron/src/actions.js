@@ -128,7 +128,10 @@ function parseRequest(input, now = Date.now()) {
       "",
     )
     .replace(/^(?:opne|opn|opeen)\b/i, "open");
-  const application = appText.match(
+  const compound = appText.match(
+    /^((?:open|launch|start)\s+.+?)(?:,?\s+(?:and then|and|then)\s+)(?:(?:please)\s+)?((?:message|text|send|email|call|search|find|write|type|play|open|launch)\b.+)$/i,
+  );
+  const application = (compound?.[1] || appText).match(
     /^(?:open|launch|start)\s+(?:the\s+)?(.+?)(?:\s+(?:app|application|for me))?[.!]?$/i,
   );
   if (
@@ -138,6 +141,7 @@ function parseRequest(input, now = Date.now()) {
     return {
       kind: "open_application",
       application: cleanText(application[1], 100),
+      ...(compound ? { followUp: cleanText(compound[2], 200) } : {}),
     };
   const note = text.match(
     /^(?:save|write|create)(?: me)? (?:a )?note(?: called)?\s+["“]?([^:”“"]+)["”]?\s*:\s*([\s\S]+)$/i,

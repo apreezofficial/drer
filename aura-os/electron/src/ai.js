@@ -240,9 +240,10 @@ const wantsTools = (q) =>
     q,
   ) &&
     !/^\s*(?:how|why|what|explain|who|when|define)\b/i.test(q));
-// DRER_AI: "auto" (default) = on-device for text, Groq for screen images;
-// "local" = never use the network; "groq" = always Groq.
+// Auto uses Groq first and falls back for offline or slow text requests.
 const provider = () => (process.env.DRER_AI || "auto").toLowerCase();
+const offlineErrors = new Set(["ENETDOWN", "ENETUNREACH", "EHOSTUNREACH", "ENOTFOUND", "EAI_AGAIN"]);
+
 async function queryAI({
   key,
   model = DEFAULT_MODEL,
@@ -255,6 +256,7 @@ async function queryAI({
   noTools = false,
   context = "",
   history = [],
+  online = true,
   local = require("./local-ai"),
 }) {
   const mode = provider();
@@ -262,25 +264,41 @@ async function queryAI({
     throw new Error(
       "Screen analysis needs a vision model, and the on-device engine has none yet. Set DRER_AI=auto or groq to send screens to Groq.",
     );
-  // "auto" prefers Groq when a key is set (much better answers), and uses the
-  // on-device model otherwise or when Groq is unreachable. "local" never uses
-  // the network; "groq" never uses the on-device model.
-  if (mode === "groq" || image || (mode === "auto" && key)) {
+  const canFallBack = mode === "auto" && !image;
+  let fallbackReason;
+  if (signal?.aborted) throw signal.reason;
+  if (mode !== "local" && !(canFallBack && !online)) {
+    const deadline = new AbortController();
+    const timeout = canFallBack ? setTimeout(() => deadline.abort(), 5000) : null;
+    const clearDeadline = () => { if (timeout !== null) clearTimeout(timeout); };
+    const cloudSignal = canFallBack
+      ? (signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal)
+      : signal;
     try {
-      return await queryGroq({ key, model, question, image, signal, context, noTools, onText, forcedTool, history });
-    } catch (e) {
-      if (signal?.aborted || mode === "groq" || image) throw e;
-      // auto: Groq failed, so answer on-device instead of failing the request.
+      return await queryGroq({
+        key, model, question, image, signal: cloudSignal, context, noTools,
+        onText, forcedTool, history, onResponse: clearDeadline,
+      });
+    } catch (error) {
+      if (signal?.aborted || !canFallBack) throw error;
+      if (deadline.signal.aborted) fallbackReason = "online-timeout";
+      else if (offlineErrors.has(error.cause?.code)) fallbackReason = "offline";
+      else throw error;
+    } finally {
+      clearDeadline();
     }
+  } else if (canFallBack && !online) {
+    fallbackReason = "offline";
   }
   try {
-    return await queryOnDevice({ question, signal, onProgress, noTools, context, local, forcedTool, history });
+    const result = await queryOnDevice({ question, signal, onProgress, noTools, context, local, forcedTool, history });
+    return fallbackReason ? { ...result, fallbackReason } : result;
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new Error(
       "On-device AI failed: " +
         (e.message || e) +
-        (mode === "local" || !key ? "" : " Groq is also unavailable."),
+        (fallbackReason ? " DRER switched from the online provider." : ""),
     );
   }
 }
@@ -308,10 +326,10 @@ async function queryOnDevice({ question, signal, onProgress, noTools, context, l
   return { text: r.text, model: r.model, tokens: 0, local: true };
 }
 
-async function queryGroq({ key, model, question, image, signal, context, noTools, onText, forcedTool, history }) {
+async function queryGroq({ key, model, question, image, signal, context, noTools, onText, forcedTool, history, onResponse }) {
   if (!key)
     throw new Error(
-      "Add your Groq API key in Settings for screen analysis. Chat, timers, alarms, notes, and the habit-tracker starter work on-device without a key.",
+      "Add a Groq API key in Settings for online AI, or select On-device to use the local model.",
     );
   const content = image
     ? [
@@ -359,8 +377,12 @@ async function queryGroq({ key, model, question, image, signal, context, noTools
       body: JSON.stringify(body),
     },
   );
+  if (!response.ok) onResponse?.();
   if (response.ok && streaming) {
-    const text = await readTextStream(response, onText);
+    const text = await readTextStream(response, (delta) => {
+      if (delta.trim()) onResponse?.();
+      onText(delta);
+    });
     return { text, model, tokens: 0 };
   }
   const data = await response.json().catch(() => ({}));
@@ -375,6 +397,7 @@ async function queryGroq({ key, model, question, image, signal, context, noTools
       ).replace(/gsk_[A-Za-z0-9_-]+/g, "[redacted]"),
     );
   }
+  onResponse?.();
   const message = data.choices?.[0]?.message;
   if (message?.tool_calls?.length) {
     if (image)

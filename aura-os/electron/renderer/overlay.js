@@ -311,7 +311,7 @@ setInterval(updateCountdowns, 250);
 $("dismiss-alarm").addEventListener("click", () => ($("alarm-banner").hidden = true));
 
 /* ---------- state ---------- */
-const modeLabel = { auto: "On-device", local: "On-device only", groq: "Groq" };
+const modeLabel = { auto: "Online first", local: "On-device only", groq: "Groq only" };
 function setSwitch(el, on) {
   el.setAttribute("aria-checked", on ? "true" : "false");
 }
@@ -326,9 +326,9 @@ async function refresh() {
   $("shortcut-2").textContent = shortcut;
   const mode = state.aiMode || "auto";
   $("connection-status").textContent =
-    mode === "groq" ? (state.hasKey ? "Groq connected" : "Add a Groq key") : state.hasKey ? "On-device + Groq" : "On-device AI";
+    mode === "local" ? "On-device AI" : state.hasKey ? "Groq connected" : "Add a Groq key";
   $("status-dot").classList.toggle("warn", mode === "groq" && !state.hasKey);
-  $("mode-chip").textContent = modeLabel[mode] || "On-device";
+  $("mode-chip").textContent = modeLabel[mode] || "Online first";
   $("key-state").textContent = state.hasKey
     ? "A key is configured. Leave the field empty to keep it."
     : "No key configured. Needed for screen analysis.";
@@ -538,7 +538,7 @@ function renderResult(result, targetChatId) {
   if (result.model) {
     const meta = document.createElement("small");
     const how = result.route === "ai-tool" ? "Action via AI tool" : result.local ? "On-device response" : "Groq response";
-    meta.textContent = [how, result.model, result.tokens ? result.tokens + " tokens" : ""].filter(Boolean).join(" · ");
+    meta.textContent = [how, result.fallbackReason === "offline" ? "Offline" : result.fallbackReason === "online-timeout" ? "Groq timed out" : "", result.model, result.tokens ? result.tokens + " tokens" : ""].filter(Boolean).join(" · ");
     article.append(meta);
   }
   if (result.reminders) showReminders(result.reminders);
