@@ -75,10 +75,25 @@ npm ci</code>
 <p>Ask DRER to open an app or find a file. Voice uses macOS Speech Recognition. Screen analysis requires Screen Recording access and a Groq key configured in DRER.</p>
 </div>
 </section>
+<section class="guide-section" id="section-5">
+<div class="section-heading"><span class="step" aria-hidden="true">5</span><h2>Find the built app</h2></div>
+<div class="section-body"><p>After packaging, look for DRER.app under dist/mac-arm64 in the Electron project directory. Open the app through Finder so macOS can attribute permission dialogs to DRER.</p></div>
+</section>
+<section class="guide-section" id="section-6">
+<div class="section-heading"><span class="step" aria-hidden="true">6</span><h2>Choose one permission to try</h2></div>
+<div class="section-body"><p>Start with a basic app launch or a Desktop file listing. Enable Microphone and Speech Recognition for a wake name. Set up Screen Recording and a Groq key separately for screen questions.</p></div>
+</section>
+<section class="guide-section" id="section-7">
+<div class="section-heading"><span class="step" aria-hidden="true">7</span><h2>Confirm that setup worked</h2></div>
+<div class="section-body"><p>Press Command–Shift–Space, type “Open Calculator,” and check that Calculator actually opens. Try the same request using your wake name after voice is enabled.</p></div>
+</section>
 </article>
 <aside class="quick-jump" aria-label="On this page">
 <nav>
 <ol class="quick-jump-list"><li><a class="quick-jump-link" href="#section-1">Get the source</a></li><li><a class="quick-jump-link" href="#section-2">Launch the assistant</a></li><li><a class="quick-jump-link" href="#section-3">Build the Mac app</a></li><li><a class="quick-jump-link" href="#section-4">Try your first request</a></li>
+<li><a class="quick-jump-link" href="#section-5">Find the built app</a></li>
+<li><a class="quick-jump-link" href="#section-6">Choose one permission to try</a></li>
+<li><a class="quick-jump-link" href="#section-7">Confirm that setup worked</a></li>
 </ol>
 </nav>
 </aside>
